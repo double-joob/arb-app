@@ -107,7 +107,18 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+        if (webView.canGoBack()) {
+            webView.goBack()
+            return
+        }
+        // 오더북 모달이 열려 있으면 먼저 닫고, 아니면 앱 종료
+        webView.evaluateJavascript(
+            "(function(){var m=document.getElementById('obModal');if(m&&m.classList.contains('open')){document.getElementById('obCloseBtn').click();return 'closed';}return 'open';})()"
+        ) { result ->
+            if (result == null || !result.contains("closed")) {
+                if (!isFinishing) finish()
+            }
+        }
     }
 
     private fun deliver(id: Int, status: Int, bodyBase64: String) {
