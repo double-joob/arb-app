@@ -380,6 +380,39 @@
       font-weight: 800;
       letter-spacing: -0.01em;
     }
+    .coin-logo {
+      width: 20px;
+      height: 20px;
+      flex: 0 0 20px;
+      border-radius: 50%;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface-2);
+      vertical-align: middle;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .coin-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .coin-logo.letter {
+      color: #fff;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1;
+    }
+    .coin-logo.sm {
+      width: 18px;
+      height: 18px;
+      flex-basis: 18px;
+    }
+    .coin-logo.sm.letter { font-size: 8.5px; }
     .tag {
       font-size: 11px;
       font-weight: 700;
@@ -555,7 +588,7 @@
       justify-content: space-between;
       gap: 10px;
     }
-    .ob-title { font-size: 16px; font-weight: 800; }
+    .ob-title { font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 7px; }
     .ob-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
     .ob-body {
       padding: 10px 8px 14px;
@@ -837,6 +870,93 @@
     const K_BUY_EX = "arb_buy_ex";
     const K_SELL_EX = "arb_sell_ex";
     const EX_ORDER = ["upbit", "bithumb", "korbit", "coinone", "binance", "okx", "bitget", "gateio", "lbank", "bingx", "xt"];
+
+    // ---------- 코인 로고/마크 ----------
+    const IS_NATIVE_APP = typeof window !== "undefined" && Boolean(window.__arbBackend);
+    const COIN_BADGE_COLORS = ["#2563eb", "#7c3aed", "#c026d3", "#db2777", "#dc2626", "#c2410c", "#047857", "#0e7490", "#4338ca", "#475569"];
+    const iconFailed = new Set();
+    const iconMinStage = {};
+    let cmcIdMap = {};
+    let iconMapLoaded = false;
+
+    function cleanSym(sym) {
+      return String(sym || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    }
+    function escapeHtml(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function coinBadgeLetters(sym) {
+      const s = cleanSym(sym);
+      if (!s) return "?";
+      return s.length <= 3 ? s.slice(0, 1) : s.slice(0, 2);
+    }
+    function coinBadgeColor(sym) {
+      const s = cleanSym(sym);
+      let h = 0;
+      for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+      return COIN_BADGE_COLORS[h % COIN_BADGE_COLORS.length];
+    }
+    function letterLogoHtml(sym, cls) {
+      const s = cleanSym(sym);
+      return `<span class="${cls || "coin-logo"} letter" style="background:${coinBadgeColor(s)}" aria-hidden="true">${coinBadgeLetters(s)}</span>`;
+    }
+    function nativeIconCandidates(sym) {
+      const s = cleanSym(sym);
+      if (!s) return [];
+      const urls = [`https://static.upbit.com/logos/${s}.png`];
+      const cid = cmcIdMap[s];
+      if (cid) urls.push(`https://s2.coinmarketcap.com/static/img/coins/64x64/${Number(cid)}.png`);
+      urls.push(`https://assets.coincap.io/assets/icons/${s.toLowerCase()}@2x.png`);
+      return urls;
+    }
+    function coinLogoHtml(sym, small) {
+      const s = cleanSym(sym);
+      const cls = "coin-logo" + (small ? " sm" : "");
+      if (!s || iconFailed.has(s)) return letterLogoHtml(s || "?", cls);
+      if (IS_NATIVE_APP) {
+        const cands = nativeIconCandidates(s);
+        const stage = Math.min(iconMinStage[s] || 0, cands.length);
+        if (stage >= cands.length) return letterLogoHtml(s, cls);
+        return `<span class="${cls}" data-icon-sym="${s}" data-icon-stage="${stage}" aria-hidden="true"><img src="${cands[stage]}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window.__coinLogoError&&window.__coinLogoError(this)"></span>`;
+      }
+      return `<span class="${cls}" data-icon-sym="${s}" aria-hidden="true"><img src="api/coin-icon/${encodeURIComponent(s)}" alt="" loading="lazy" decoding="async" onerror="window.__coinLogoError&&window.__coinLogoError(this)"></span>`;
+    }
+    window.__coinLogoError = function (img) {
+      const box = img && img.closest ? img.closest(".coin-logo") : null;
+      if (!box) return;
+      const sym = box.dataset.iconSym || "";
+      if (IS_NATIVE_APP && sym) {
+        const cands = nativeIconCandidates(sym);
+        const next = Number(box.dataset.iconStage || 0) + 1;
+        if (next < cands.length) {
+          iconMinStage[sym] = next;
+          box.dataset.iconStage = String(next);
+          img.src = cands[next];
+          return;
+        }
+        if (iconMapLoaded) iconFailed.add(sym);
+      } else if (sym) {
+        iconFailed.add(sym);
+      }
+      box.classList.add("letter");
+      box.style.background = coinBadgeColor(sym);
+      box.textContent = coinBadgeLetters(sym);
+    };
+    function ensureIconMap() {
+      if (!IS_NATIVE_APP || iconMapLoaded) return;
+      fetch("api/icon_map")
+        .then((r) => r.json())
+        .then((j) => {
+          const m = j && j.map ? j.map : null;
+          if (!m || !Object.keys(m).length) return;
+          cmcIdMap = m;
+          iconMapLoaded = true;
+          for (const k of Object.keys(iconMinStage)) delete iconMinStage[k];
+          lastListHtml = "";
+          render();
+        })
+        .catch(() => {});
+    }
 
     function loadExSel(key) {
       let arr = [];
@@ -1337,6 +1457,7 @@
                 <div class="card-top">
                   <div class="coin-badge">
                     <button class="fav-btn ${isFav ? "on" : ""}" data-fav="${favKey}" type="button" title="즐겨찾기">${isFav ? "★" : "☆"}</button>
+                    ${coinLogoHtml(it.sym)}
                     <span class="sym">${it.sym}</span>
                     <span class="tag kr">${it.seen_at}</span>
                   </div>
@@ -1553,6 +1674,7 @@
               <div class="card-top">
                 <div class="coin-badge">
                   <button class="fav-btn ${isFav ? "on" : ""}" data-fav="${favKey}" type="button" title="즐겨찾기">${isFav ? "★" : "☆"}</button>
+                  ${coinLogoHtml(r.sym)}
                   <span class="sym">${r.sym}</span>
                   <span class="tag ${r.isGlobalOnly ? "gl" : (r.isCross ? "gl" : "kr")}">${r.isGlobalOnly ? "해외간" : (r.isCross ? "국내↔해외" : "국내간")}</span>
                   ${confBadge}${blockTag}${unverified}${netDiffTag}
@@ -1638,6 +1760,7 @@
           if (j.ex_chains) dataState.ex_chains = j.ex_chains;
           dataState.coin_count = j.coin_count;
           fetchedAtText = j.fetched_at || "방금";
+          ensureIconMap();
           depthAttempted.clear();
           const { routes: nextRoutes } = computeRoutes();
           if (nextRoutes.length) {
@@ -2133,7 +2256,7 @@
       const exMap = dataState.exchanges || {};
       const modal = document.getElementById("obModal");
       const rBtn = document.getElementById("obRefreshBtn");
-      document.getElementById("obTitle").textContent = `${sym} 실시간 오더북`;
+      document.getElementById("obTitle").innerHTML = `${coinLogoHtml(sym, true)}<span>${escapeHtml(sym)} 실시간 오더북</span>`;
       if (!isRefresh) {
         document.getElementById("obSub").textContent = `${exMap[buyEx]?.name || buyEx}(매수) → ${exMap[sellEx]?.name || sellEx}(매도) · ${infoText || "호가 불러오는 중..."}`;
         document.getElementById("obBody").innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--muted)">실시간 호가창을 불러오는 중이에요...</div>`;

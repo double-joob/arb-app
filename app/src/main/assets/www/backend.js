@@ -1387,6 +1387,44 @@
     return { ok: true, ex_chains: cached.ex_chains || {} };
   }
 
+  // symbol -> coinmarketcap id (for coin logo fallback)
+  function apiIconMap() {
+    const out = {};
+    const cmc = IDENTITY_CACHE.cmc;
+    if (cmc && typeof cmc.forEach === "function") {
+      const order = ["upbit", "bithumb", "korbit", "coinone", "binance", "okx", "bitget", "gateio", "lbank", "bingx", "xt"];
+      const votes = {};
+      cmc.forEach((ids, key) => {
+        const k = String(key);
+        const i = k.indexOf("|");
+        if (i < 0 || !ids) return;
+        const ex = k.slice(0, i);
+        const sym = k.slice(i + 1);
+        if (!sym) return;
+        const prio = order.indexOf(ex) >= 0 ? order.indexOf(ex) : 99;
+        ids.forEach((id) => {
+          const cid = parseInt(id, 10);
+          if (!Number.isFinite(cid)) return;
+          const k2 = sym + "|" + cid;
+          const v = votes[k2] || { sym: sym, cid: cid, n: 0, p: 99 };
+          v.n += 1;
+          if (prio < v.p) v.p = prio;
+          votes[k2] = v;
+        });
+      });
+      const best = {};
+      Object.keys(votes).forEach((k2) => {
+        const v = votes[k2];
+        const cur = best[v.sym];
+        if (!cur || v.n > cur.n || (v.n === cur.n && (v.p < cur.p || (v.p === cur.p && v.cid < cur.cid)))) {
+          best[v.sym] = v;
+        }
+      });
+      Object.keys(best).forEach((sym) => { out[sym] = best[sym].cid; });
+    }
+    return { ok: true, map: out };
+  }
+
   // ---------- orderbooks ----------
   async function fetchOneOrderbook(ex, sym) {
     const s = String(sym).toUpperCase();
@@ -1689,6 +1727,7 @@
     if (path === "api/load") data = await apiLoad();
     else if (path === "api/prices") data = await apiPrices();
     else if (path === "api/chains") data = await apiChains();
+    else if (path === "api/icon_map") data = apiIconMap();
     else if (path === "api/orderbook") data = await apiOrderbook(parsed.params);
     else if (path === "api/depth_batch") data = await apiDepthBatch(body);
     else if (path === "api/logs_30k") data = apiLogs30k();
@@ -1731,6 +1770,7 @@
     apiLoad: apiLoad,
     apiPrices: apiPrices,
     apiChains: apiChains,
+    apiIconMap: apiIconMap,
     apiOrderbook: apiOrderbook,
     apiDepthBatch: apiDepthBatch,
     apiLogs30k: apiLogs30k,
