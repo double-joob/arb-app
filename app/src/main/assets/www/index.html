@@ -212,6 +212,107 @@
       color: var(--accent);
       border-color: var(--accent);
     }
+    .ex-filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .ex-filter-toggle {
+      flex: 1 1 220px;
+      min-width: 0;
+      min-height: 44px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      box-shadow: var(--shadow);
+      transition: transform 0.08s ease, border-color 0.15s ease;
+    }
+    .ex-filter-toggle:active { transform: scale(0.98); }
+    .ex-filter-toggle.on {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .ex-filter-toggle .ex-filter-caret {
+      flex: 0 0 auto;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .ex-filter-bar .chip {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 12px;
+    }
+    .ex-filter-panel {
+      display: grid;
+      gap: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+    }
+    .ex-filter-panel[hidden] { display: none; }
+    .ex-filter-group {
+      display: grid;
+      gap: 7px;
+      min-width: 0;
+    }
+    .ex-filter-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .ex-chip {
+      min-height: 44px;
+      padding: 8px 12px;
+      font-size: 13px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.08s ease;
+    }
+    .ex-chip:active { transform: scale(0.97); }
+    .ex-chip .ex-ico { width: 16px; height: 16px; flex: 0 0 16px; }
+    .ex-chip.on.buy {
+      background: var(--red-soft);
+      color: var(--red);
+      border-color: var(--red);
+    }
+    .ex-chip.on.sell {
+      background: var(--green-soft);
+      color: var(--green);
+      border-color: var(--green);
+    }
+    .ex-chip-reset {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      font-size: 12.5px;
+    }
+    .ex-filter-note {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
     .tabs {
       display: flex;
       gap: 6px;
@@ -656,6 +757,31 @@
       </div>
     </div>
 
+    <div class="ex-filter-bar" id="exFilterRow">
+      <button class="ex-filter-toggle" id="exFilterToggleBtn" type="button" aria-expanded="false" aria-controls="exFilterPanel">
+        <span id="exFilterSummary">매수: 전체 · 매도: 전체</span>
+        <span class="ex-filter-caret" id="exFilterCaret">▾</span>
+      </button>
+      <button class="chip" id="exFilterResetBtn" type="button" style="display:none">전체 초기화</button>
+    </div>
+    <div class="ex-filter-panel" id="exFilterPanel" hidden>
+      <div class="ex-filter-group">
+        <div class="ex-filter-head">
+          <span>매수 거래소 (여러 개 선택 가능)</span>
+          <button class="chip ex-chip-reset" data-ex-reset="buy" type="button">전체</button>
+        </div>
+        <div class="chip-strip" id="buyExChips"></div>
+      </div>
+      <div class="ex-filter-group">
+        <div class="ex-filter-head">
+          <span>매도 거래소 (여러 개 선택 가능)</span>
+          <button class="chip ex-chip-reset" data-ex-reset="sell" type="button">전체</button>
+        </div>
+        <div class="chip-strip" id="sellExChips"></div>
+      </div>
+      <div class="ex-filter-note" id="exFilterNote"></div>
+    </div>
+
     <div class="tabs" id="modeTabs">
       <button class="tab" data-mode="all" type="button">전체 차익 TOP</button>
       <button class="tab" data-mode="favs" type="button">⭐ 즐겨찾기</button>
@@ -708,6 +834,21 @@
     const K_DASH_HIDDEN = "arb_dash_hidden";
     const K_HIDDEN_ROUTES = "arb_hidden_routes";
     const K_HIDDEN_SYMS = "arb_hidden_syms";
+    const K_BUY_EX = "arb_buy_ex";
+    const K_SELL_EX = "arb_sell_ex";
+    const EX_ORDER = ["upbit", "bithumb", "korbit", "coinone", "binance", "okx", "bitget", "gateio", "lbank", "bingx", "xt"];
+
+    function loadExSel(key) {
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem(key) || "[]"); } catch (e) { arr = []; }
+      if (!Array.isArray(arr)) arr = [];
+      const picked = [...new Set(arr.filter((k) => typeof k === "string" && EX_ORDER.includes(k)))];
+      return picked.sort((a, b) => EX_ORDER.indexOf(a) - EX_ORDER.indexOf(b));
+    }
+    let buyExSel = loadExSel(K_BUY_EX);
+    let sellExSel = loadExSel(K_SELL_EX);
+    let exFilterOpen = false;
+    try { exFilterOpen = sessionStorage.getItem("arb_ex_filter_open") === "1"; } catch (e) {}
 
     let favList = [];
     try {
@@ -818,6 +959,87 @@
     };
     const exIcon = (ex) => EX_ICONS[ex] || "";
 
+    function allExKeys() {
+      const exMap = dataState.exchanges || {};
+      return EX_ORDER.filter((k) => exMap[k]).concat(Object.keys(exMap).filter((k) => !EX_ORDER.includes(k)));
+    }
+
+    function modeUniverse(m) {
+      const exMap = dataState.exchanges || {};
+      const all = allExKeys();
+      const kr = all.filter((k) => exMap[k]?.region !== "GLOBAL");
+      const gl = all.filter((k) => exMap[k]?.region === "GLOBAL");
+      const linked = gl.filter((k) => !exMap[k]?.extra);
+      const extra = gl.filter((k) => exMap[k]?.extra);
+      if (m === "kr") return kr;
+      if (m === "extra") return extra;
+      if (m === "global") return kr.concat(linked);
+      if (m === "global_only") return gl;
+      return all;
+    }
+
+    function effectiveExSet(sel, universe) {
+      return new Set(sel.filter((k) => universe.includes(k)));
+    }
+
+    function renderExFilterUI() {
+      const row = document.getElementById("exFilterRow");
+      const panel = document.getElementById("exFilterPanel");
+      if (!row || !panel) return;
+      const applicable = mode !== "tr" && mode !== "logs30k";
+      row.style.display = applicable ? "" : "none";
+      panel.hidden = !(applicable && exFilterOpen);
+      if (!applicable) return;
+
+      const exMap = dataState.exchanges || {};
+      const universe = modeUniverse(mode);
+      const buyEff = effectiveExSet(buyExSel, universe);
+      const sellEff = effectiveExSet(sellExSel, universe);
+      const summaryOf = (eff) => {
+        if (!eff.size) return "전체";
+        const names = [...eff].map((k) => exMap[k]?.name || k);
+        return names.length <= 2 ? names.join(", ") : `${names[0]} 외 ${names.length - 1}`;
+      };
+      const anyActive = buyEff.size > 0 || sellEff.size > 0;
+      const hasStored = buyExSel.length > 0 || sellExSel.length > 0;
+
+      document.getElementById("exFilterSummary").textContent =
+        `매수: ${summaryOf(buyEff)} · 매도: ${summaryOf(sellEff)}`;
+      document.getElementById("exFilterCaret").textContent = exFilterOpen ? "▴" : "▾";
+      const toggleBtn = document.getElementById("exFilterToggleBtn");
+      toggleBtn.classList.toggle("on", anyActive);
+      toggleBtn.setAttribute("aria-expanded", exFilterOpen ? "true" : "false");
+      document.getElementById("exFilterResetBtn").style.display = hasStored ? "" : "none";
+
+      const buildChips = (set, role) => universe.map((k) => {
+        const on = set.has(k);
+        return `<button class="chip ex-chip ${role} ${on ? "on" : ""}" data-exfilter="${role}" data-ex="${k}" type="button" aria-pressed="${on ? "true" : "false"}">${exIcon(k)}<span>${exMap[k]?.name || k}</span></button>`;
+      }).join("");
+      document.getElementById("buyExChips").innerHTML = buildChips(buyEff, "buy");
+      document.getElementById("sellExChips").innerHTML = buildChips(sellEff, "sell");
+
+      const outside = [...new Set([...buyExSel, ...sellExSel].filter((k) => !universe.includes(k)))];
+      document.getElementById("exFilterNote").textContent =
+        `현재 탭에 있는 거래소 ${universe.length}곳만 표시해요. 아무것도 고르지 않으면 전체예요.` +
+        (outside.length ? ` (이 탭에 없는 선택: ${outside.map((k) => exMap[k]?.name || k).join(", ")})` : "");
+    }
+
+    function setExFilter(role, nextList) {
+      const sorted = [...new Set(nextList)].sort((a, b) => EX_ORDER.indexOf(a) - EX_ORDER.indexOf(b));
+      if (role === "buy") {
+        buyExSel = sorted;
+        if (sorted.length) localStorage.setItem(K_BUY_EX, JSON.stringify(sorted));
+        else localStorage.removeItem(K_BUY_EX);
+      } else {
+        sellExSel = sorted;
+        if (sorted.length) localStorage.setItem(K_SELL_EX, JSON.stringify(sorted));
+        else localStorage.removeItem(K_SELL_EX);
+      }
+      pendingHideKey = null;
+      lastListHtml = "";
+      render();
+    }
+
     const fmtKrw = (n) => {
       if (n >= 1000) return n.toLocaleString("ko-KR", { maximumFractionDigits: 2 }) + "원";
       return n.toFixed(2) + "원";
@@ -846,6 +1068,9 @@
       const syms = new Set();
       exKeys.forEach((ex) => Object.keys(mkts[ex] || {}).forEach((s) => syms.add(s)));
 
+      const universe = modeUniverse(mode);
+      const buyExSet = effectiveExSet(buyExSel, universe);
+      const sellExSet = effectiveExSet(sellExSel, universe);
       const routes = [];
       let blockedCount = 0;
       syms.forEach((sym) => {
@@ -873,6 +1098,8 @@
             if (i === j) continue;
             const buy = available[i];
             const sell = available[j];
+            if (buyExSet.size && !buyExSet.has(buy.ex)) continue;
+            if (sellExSet.size && !sellExSet.has(sell.ex)) continue;
             const pairKey = `${sym}|${buy.ex}|${sell.ex}`;
             const isFavMode = mode === "favs";
             if (isFavMode) {
@@ -1041,6 +1268,7 @@
       });
       updateFavsTabLabel();
       updateLogsTabLabel();
+      renderExFilterUI();
       const liqBtn = document.getElementById("liqBtn");
       liqBtn.classList.toggle("on", liqOnly);
       liqBtn.textContent = liqOnly ? "거래대금 1억+만 보기 ✓" : "전체 유동성 보기";
@@ -1529,6 +1757,38 @@
       applyDashVisibility();
     });
     document.getElementById("refreshBtn").addEventListener("click", refreshPrices);
+    document.getElementById("exFilterToggleBtn").addEventListener("click", () => {
+      exFilterOpen = !exFilterOpen;
+      try { sessionStorage.setItem("arb_ex_filter_open", exFilterOpen ? "1" : "0"); } catch (e) {}
+      renderExFilterUI();
+    });
+    document.getElementById("exFilterResetBtn").addEventListener("click", () => {
+      if (!buyExSel.length && !sellExSel.length) return;
+      buyExSel = [];
+      sellExSel = [];
+      localStorage.removeItem(K_BUY_EX);
+      localStorage.removeItem(K_SELL_EX);
+      pendingHideKey = null;
+      lastListHtml = "";
+      render();
+    });
+    document.getElementById("exFilterPanel").addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-exfilter]");
+      if (chip) {
+        const role = chip.dataset.exfilter;
+        const ex = chip.dataset.ex;
+        const cur = role === "buy" ? buyExSel : sellExSel;
+        const next = cur.includes(ex) ? cur.filter((k) => k !== ex) : [...cur, ex];
+        setExFilter(role, next);
+        return;
+      }
+      const reset = e.target.closest("[data-ex-reset]");
+      if (reset) {
+        const role = reset.dataset.exReset;
+        const cur = role === "buy" ? buyExSel : sellExSel;
+        if (cur.length) setExFilter(role, []);
+      }
+    });
 
     function startAutoRefresh() {
       if (autoTimer) clearInterval(autoTimer);
