@@ -338,7 +338,7 @@
       line-height: 1.45;
       color: var(--muted);
     }
-    /* 알림 제외 거래소: 텔레그램 3만원+ 알림에서 빼는 거래소 토글 */
+    /* 알림 제외 거래소: 앱 푸시 3만원+ 알림에서 빼는 거래소 토글 */
     .mute-panel {
       display: grid;
       gap: 8px;
@@ -549,6 +549,33 @@
       .opt-switch.on .opt-switch-label { color: #34d399; }
     
     .opt-note { font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+    .min-profit-field {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+    }
+    .min-profit-field:focus-within { border-color: var(--accent); }
+    .min-profit-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      width: 100%;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-family: "JetBrains Mono", Pretendard, monospace;
+      font-size: 18px;
+      font-weight: 800;
+      text-align: right;
+      padding: 0;
+      min-height: 32px;
+      -moz-appearance: textfield;
+    }
+    .min-profit-unit { flex: 0 0 auto; font-size: 13px; font-weight: 700; color: var(--muted); }
     .opt-foot {
       padding: 10px 15px 12px;
       border-top: 1px solid var(--border);
@@ -657,18 +684,24 @@
       line-height: 1;
       color: var(--muted);
       cursor: pointer;
+      flex: 0 0 auto;
     }
     .fav-btn.on, .pin-btn.on { color: #facc15; }
     .pin-btn { padding: 4px 6px; min-width: 30px; min-height: 30px; }
     .coin-badge {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      flex: 1 1 auto;
+      min-width: 0;
     }
     .sym {
       font-size: 17px;
       font-weight: 800;
       letter-spacing: -0.01em;
+      white-space: nowrap;
+      flex: 0 0 auto;
     }
     .coin-logo {
       width: 20px;
@@ -706,10 +739,17 @@
     .tag {
       font-size: 11px;
       font-weight: 700;
-      padding: 2px 7px;
+      padding: 3px 8px;
       border-radius: 6px;
       background: var(--surface-2);
       color: var(--muted);
+      white-space: nowrap;
+      word-break: keep-all;
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      line-height: 1.25;
     }
     .tag.kr { background: var(--accent-soft); color: var(--accent); }
     .tag.gl { background: var(--amber-soft); color: var(--amber); }
@@ -721,7 +761,7 @@
     }
     .tag.lend-no { background: rgba(100,116,139,.10); color: var(--sub); font-weight: 600; }
     .tag.lend-none { background: rgba(100,116,139,.08); color: var(--sub); font-weight: 600; }
-    .profit-box { text-align: right; }
+    .profit-box { text-align: right; flex: 0 0 auto; }
     .pct {
       font-size: 17px;
       font-weight: 800;
@@ -763,14 +803,21 @@
     .ex-role.buy { background: var(--red-soft); color: var(--red); }
     .ex-role.sell { background: var(--green-soft); color: var(--green); }
     .ex-ico {
-      width: 17px;
-      height: 17px;
-      flex: 0 0 17px;
+      width: 18px;
+      height: 18px;
+      flex: 0 0 18px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       border-radius: 5px;
       overflow: hidden;
+    }
+    .ex-ico img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      border-radius: 5px;
     }
     .ex-price {
       font-size: 14px;
@@ -1209,7 +1256,20 @@
               <span class="opt-switch-label" id="alertsToggleLabel">ON</span>
             </button>
           </div>
-          <div class="opt-note" id="alertsOffNote">끄면 앱 푸시 알림도 함께 꺼져요.</div>
+          <div class="opt-note" id="alertsOffNote">끄면 앱 푸시 30,000원+ 알림도 함께 꺼져요.</div>
+        </section>
+        <section class="opt-section" id="alertMinProfitSection" aria-label="알림 최소 수익">
+          <div class="opt-row">
+            <div>
+              <div class="opt-row-title" id="alertMinProfitTitle">💰 알림 최소 수익 (원)</div>
+              <div class="opt-row-sub" id="alertMinProfitSub">이 금액 이상 순수익이 나오면 알려줘요</div>
+            </div>
+          </div>
+          <label class="min-profit-field" for="alertMinProfitInput">
+            <input class="min-profit-input" id="alertMinProfitInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" placeholder="30000" aria-labelledby="alertMinProfitTitle" value="30000" />
+            <span class="min-profit-unit">원 이상</span>
+          </label>
+          <div class="opt-note" id="alertsMinProfitNote">기본 30,000원 · 30,000원+ 기회가 나오면 알려줘요.</div>
         </section>
         <section class="opt-section" id="muteSection" aria-label="거래소별 알림 제외">
           <div class="ex-filter-head">
@@ -1217,7 +1277,7 @@
             <button class="chip ex-chip-reset" id="mutedExClearBtn" type="button" style="display:none">전체 해제</button>
           </div>
           <div class="chip-strip" id="mutedExChips"></div>
-          <div class="ex-filter-note" id="mutedExNote">선택한 거래소가 매수·매도 어느 쪽이든 낀 경로는 앱 푸시 알림에서 빼요.</div>
+          <div class="ex-filter-note" id="mutedExNote">선택한 거래소가 매수·매도 어느 쪽이든 낀 경로는 앱 푸시 30,000원+ 알림에서 빼요.</div>
         </section>
       </div>
       <div class="opt-foot">
@@ -1246,6 +1306,8 @@
     const K_SELL_EX = "arb_sell_ex";
     const K_MUTED_EX = "arb_muted_ex";
     const K_ALERTS_ENABLED = "arb_alerts_enabled";
+    const K_ALERT_MIN_PROFIT = "arb_min_profit_krw";
+    const DEFAULT_ALERT_MIN_PROFIT = 30000;
     const DEFAULT_MUTED_EX = ["bithumb"];
     const EX_ORDER = ["upbit", "bithumb", "korbit", "coinone", "gopax", "binance", "okx", "bitget", "gateio", "lbank", "bingx", "xt"];
 
@@ -1346,7 +1408,7 @@
     let buyExSel = loadExSel(K_BUY_EX);
     let sellExSel = loadExSel(K_SELL_EX);
 
-    // 텔레그램 알림 제외 거래소: 저장된 arb_muted_ex가 없을 때만 빗썸 제외를 기본값으로 쓴다.
+    // 앱 푸시 알림 제외 거래소: 저장된 arb_muted_ex가 없을 때만 빗썸 제외를 기본값으로 쓴다.
     // 페이지가 열릴 때 저장하지 않고, 사용자가 칩을 탭할 때만 localStorage에 쓴다.
     function loadMutedEx() {
       const raw = localStorage.getItem(K_MUTED_EX);
@@ -1361,8 +1423,65 @@
     }
     let mutedExSet = loadMutedEx();
 
+    // 알림 최소 수익(원): arb_min_profit_krw. 앱 푸시 알림 스크립트(check.sh)와 앱 푸시(JobService)가
+    // 같은 저장값을 읽어 판정한다. 없거나 1,000원 미만이면 기본 30,000원.
+    function loadAlertMinProfit() {
+      const raw = localStorage.getItem(K_ALERT_MIN_PROFIT);
+      if (raw === null) return DEFAULT_ALERT_MIN_PROFIT;
+      const n = Number(String(raw).replace(/[^0-9]/g, ""));
+      if (!String(raw).replace(/[^0-9]/g, "") || !Number.isFinite(n) || n < 1000) return DEFAULT_ALERT_MIN_PROFIT;
+      return Math.round(n);
+    }
+    let alertMinProfit = loadAlertMinProfit();
+    function fmtAlertMinProfit(v) {
+      return Number(v || DEFAULT_ALERT_MIN_PROFIT).toLocaleString("ko-KR");
+    }
+    function alertMinProfitText() {
+      return `${fmtAlertMinProfit(alertMinProfit)}원+`;
+    }
+    function renderAlertMinProfitUI(keepInput) {
+      const input = document.getElementById("alertMinProfitInput");
+      if (input && !keepInput && document.activeElement !== input) input.value = String(alertMinProfit);
+      const note = document.getElementById("alertsMinProfitNote");
+      if (note) note.textContent = `기본 30,000원 · ${alertMinProfitText()} 기회가 나오면 알려줘요.`;
+      const off = document.getElementById("alertsOffNote");
+      if (off) off.textContent = `끄면 앱 푸시 ${alertMinProfitText()} 알림도 함께 꺼져요.`;
+    }
+    function onAlertMinProfitInput() {
+      const input = document.getElementById("alertMinProfitInput");
+      if (!input) return;
+      const digits = String(input.value || "").replace(/[^0-9]/g, "");
+      if (digits !== input.value) input.value = digits;
+      const n = Number(digits);
+      if (digits && Number.isFinite(n) && n >= 1000) {
+        alertMinProfit = Math.round(n);
+        localStorage.setItem(K_ALERT_MIN_PROFIT, String(alertMinProfit));
+        renderAlertsEnabledUI();
+        renderAlertMinProfitUI(true);
+        updateOptBadge();
+      }
+    }
+    function commitAlertMinProfitInput() {
+      const input = document.getElementById("alertMinProfitInput");
+      if (!input) return;
+      const digits = String(input.value || "").replace(/[^0-9]/g, "");
+      const n = Number(digits);
+      if (!digits || !Number.isFinite(n) || n < 1000) {
+        alertMinProfit = DEFAULT_ALERT_MIN_PROFIT;
+      } else {
+        alertMinProfit = Math.round(n);
+      }
+      if (localStorage.getItem(K_ALERT_MIN_PROFIT) !== String(alertMinProfit)) {
+        localStorage.setItem(K_ALERT_MIN_PROFIT, String(alertMinProfit));
+      }
+      input.value = String(alertMinProfit);
+      renderAlertsEnabledUI();
+      renderAlertMinProfitUI();
+      updateOptBadge();
+    }
+
     // 푸시 알림 ON/OFF: arb_alerts_enabled("true"/"false", 저장값이 없으면 기본 켜짐).
-    // 끄면 텔레그램 3만원+ 알림 스크립트(check.sh)도 알림 없이 조용히 종료한다.
+    // 끄면 앱 푸시 알림 스크립트(check.sh)도 알림 없이 조용히 종료한다.
     function loadAlertsEnabled() {
       const raw = localStorage.getItem(K_ALERTS_ENABLED);
       if (raw === null) return true;
@@ -1401,10 +1520,11 @@
       if (lbl) lbl.textContent = alertsEnabled ? "ON" : "OFF";
       const sub = document.getElementById("alertsToggleSub");
       if (sub) sub.textContent = alertsEnabled
-        ? "켜짐 · 3만원+ 기회가 나오면 앱 푸시로 알려요"
+        ? `켜짐 · ${alertMinProfitText()} 기회가 나오면 앱 푸시로 알려요`
         : "꺼짐 · 지금은 알림을 보내지 않아요";
       const sec = document.getElementById("muteSection");
       if (sec) sec.classList.toggle("dimmed", !alertsEnabled);
+      renderAlertMinProfitUI();
     }
     function updateOptBadge() {
       const btn = document.getElementById("optBtn");
@@ -1431,6 +1551,7 @@
     }
     function openOptModal() {
       renderAlertsEnabledUI();
+      renderAlertMinProfitUI();
       renderMutedExUI();
       const m = document.getElementById("optModal");
       if (m) m.classList.add("open");
@@ -1470,7 +1591,7 @@
       }
       const names = mutedList.map((k) => exMap[k]?.name || k);
       document.getElementById("mutedExNote").textContent =
-        "선택한 거래소가 매수·매도 어느 쪽이든 낀 경로는 앱 푸시 알림에서 빼요." +
+        `선택한 거래소가 매수·매도 어느 쪽이든 낀 경로는 앱 푸시 ${alertMinProfitText()} 알림에서 빼요.` +
         (names.length ? ` 지금 제외: ${names.join(", ")}` : " 지금은 제외된 거래소가 없어요.");
       updateOptBadge();
     }
@@ -1619,18 +1740,18 @@
     }
 
     const EX_ICONS = {
-      upbit: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#093687"/><path d="M5.5 6.5h2.6v5.1c0 1.2.7 1.9 1.9 1.9s1.9-.7 1.9-1.9V6.5h2.6v5.2c0 2.6-1.8 4.3-4.5 4.3s-4.5-1.7-4.5-4.3V6.5z" fill="#fff"/></svg></span>`,
-      bithumb: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#F37321"/><path d="M6.2 5h4.5c2 0 3.2 1 3.2 2.5 0 1-.6 1.8-1.5 2.1 1.2.3 1.9 1.2 1.9 2.4 0 1.7-1.3 2.9-3.5 2.9H6.2V5zm2.4 3.9h1.8c.7 0 1.2-.4 1.2-1s-.5-1-1.2-1H8.6v2zm0 4.1h2c.8 0 1.3-.4 1.3-1.1s-.5-1.1-1.3-1.1h-2V13z" fill="#fff"/></svg></span>`,
-      korbit: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#1D4ED8"/><path d="M6 5h2.4v4.3L12.1 5h3l-4.2 4.7L15.3 15h-3L8.4 10.4V15H6V5z" fill="#fff"/></svg></span>`,
-      coinone: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#0064FF"/><circle cx="10" cy="10" r="5" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M12.8 8.2h2.8v3.6h-2.8z" fill="#0064FF"/></svg></span>`,
-      gopax: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#1E5BFF"/><path d="M10 4.7a5.3 5.3 0 1 0 5.1 6.7H10v-2.2h5.3v1.1A5.3 5.3 0 1 1 10 4.7z" fill="#fff"/></svg></span>`,
-      binance: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#F0B90B"/><path d="M10 4.5l2.2 2.2-2.2 2.2-2.2-2.2L10 4.5zm-3.3 3.3L8.9 10l-2.2 2.2L4.5 10l2.2-2.2zm6.6 0l2.2 2.2-2.2 2.2-2.2-2.2 2.2-2.2zM10 11.1l2.2 2.2-2.2 2.2-2.2-2.2 2.2-2.2z" fill="#181A20"/></svg></span>`,
-      okx: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#111827"/><rect x="4.5" y="4.5" width="3.3" height="3.3" fill="#fff"/><rect x="12.2" y="4.5" width="3.3" height="3.3" fill="#fff"/><rect x="8.35" y="8.35" width="3.3" height="3.3" fill="#fff"/><rect x="4.5" y="12.2" width="3.3" height="3.3" fill="#fff"/><rect x="12.2" y="12.2" width="3.3" height="3.3" fill="#fff"/></svg></span>`,
-      bitget: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#00D2E6"/><path d="M5.5 6.2h3.4l3.3 3.8-3.3 3.8H5.5L8.8 10 5.5 6.2zm9 0h-3.4L7.8 10l3.3 3.8h3.4L11.2 10l3.3-3.8z" fill="#06121E"/></svg></span>`,
-      gateio: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#E11D48"/><path d="M10 4.8A5.2 5.2 0 1 0 15.2 10H10v2.4h2.5A2.8 2.8 0 1 1 10 7.2V4.8z" fill="#fff"/></svg></span>`,
-      lbank: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#F59E0B"/><path d="M6.2 5.2h2.5v7.3h5.1v2.3H6.2V5.2z" fill="#111827"/></svg></span>`,
-      bingx: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#2354E6"/><path d="M5.5 5.5h3.1l2.4 3.4 2.4-3.4h3.1l-4 4.9 4 4.1h-3.1l-2.4-2.8-2.4 2.8H5.5l4-4.1-4-4.9z" fill="#fff"/></svg></span>`,
-      xt: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#111827"/><path d="M4.3 6h2.4l1.8 2.8L10.3 6h2.4l-2.9 4 3 4h-2.4l-1.9-2.8L6.6 14H4.2l3-4-2.9-4zm8.9 0h4.6v2h-1.3v6h-2V8h-1.3V6z" fill="#16C784"/></svg></span>`,
+      upbit: `<span class="ex-ico"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAANlBMVEVHcEwJN4oJN4oJOIsINocJN4kGNYMINof///8CMIQFJIEACnri5OyeosHN0d+HjbQ2RY1VX5ob543uAAAAB3RSTlMA5JZyRcQQg7FEbgAAAhhJREFUWIWtV1migyAMrIgii9v9L/vCHgSVNm++1HZCJhO2z+cGMx/ZNAjAMLGRz3f/a4MzR8UYGO+mjxU7xBi76KzN9mDvoz/RLZ6zmG+SL4Q81JO/0y1uq/moHuOmElMvX4iJyG9G+IrfiNCtP+JSh876YxRezN/zhcD90NE/NYbMf+3fNnJX/8YX4mcHIhgxgZjCjxWwGK8WKA/3LNGLukD7v3gjUA/pxWOXwD/Dy6bkulyxhgi8KGHiSPsSWJvO3xHgswUrFCAOZGPcs9EoM4xTBg2oiwPHKzgyXygf2WyAGGB3AaCfUQmO8JuQMRujnRrlNSgNOMoAHJkYFZikwBwrZCr3XedsZCEBjMw1rBUYV0/8HaKFAL6IUMW0EslagfdAoO9Cb6WPUzahVuBHjWOGepYKwIZKwSpRNjKP6RSoiwKYDpWCo1SQqmYt0LGlggdFgBcFi7FYcuBrgKYCVDUMo3LzxCI2FdhsVM3fEH+INha1binI9DPnb21kDQXI+eS7jlAS8aGRfCsnjvUXZxMVHAUtYwyTKU350w5y10UN8Did05qBpuyBFNwkYLenYEPDrA4FQ1zSpKrtXjsUsLSoSl2tnDCqelPA0bIOa3UJvxilxzsF/7CxkLc2+uZK3t7pBwzyEYd+yCIf8+gHTfpRl37Yph/36RcO+pWHfun6kK99r5V4v3i6LGhXXwvi5duh9/r/B9QpX+A9lHKYAAAAAElFTkSuQmCC" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
+      bithumb: `<span class="ex-ico"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAA8FBMVEX/////bAH/bAD/kQDcNwH/fAD/gwH/dAH/hwH/aQD/iwD/jgD2XwH/dwD//fv/iQHhQAH/9Of/t2jfSyHqTQHuVAH6ZQHzwbLnRwDkMAD/YQD/9e3/cAD/oGf/+fP/vHf/zqX/69X/wYH+xXv/nSz/4L3+oh3/1KX/mhv/2q7/qFP/8d7+slT/tnj/0pz/mjr9jzXzuqj20cX75t7yawzhWjnjbFPrl4TmemPjWCblTQ/ZFgDvqJLwe0H6zrj0cgH3iETlZz7mdlH+3sf0jmH+pFz8uJ38p4P/rHP/xKf/gy7/uIj/l03/kVT/w5z/tpKCCvh1AAACh0lEQVRYhe2WbXfSMBiG20Bf0rIUBoXSlk50c7qpGy86dQpoN9cyxv7/v/FJ0gS/JdRzPH7g5gAHTq/7ecmTNoZx0EH/tzpcCanJk2OukxedegbjwOdqvMxqGbzyGlz+6Vktg9d+Q+i8Dp8Fkn/zto7Buaig4V9c1jF4Jyvw3tfhyamI7zc+1DE4E7jnXY33ZLPJYDA4lnxwTX9PZ/oG03a32w0oTfEgmMPP7sdPNwPNmSY3w2azHQjedaMmV/fzVM/gC1w892j6FHftplD760THYHYL1y5peM+lmkseNNEo4xtUENk+w23bFhUAHUVRe6E2oBWErhdw3rZl9Cjq9XrflTuTDGkLJG5bMjzgYdhTpjCFFrSXQcVbVmsXPQS1ViqDBAx6lsAtO+LFM7xFpezBj9tmaAveWu5wxvdj5Q0u+zlsVTQoHIIiGb7fj3NlCsblleTTPEmS/E7iJtIxyF1OH4HYHurccRwjZMbqvUm2R4J37hP21y+OmyZkoL5FJxdHVXjHLI3KoI8hPDhgR13BTOAgXnD2EGOTCeF7tcEitTjtpBt+GxmvgEfwggrUm4EUjuBxwVtQ0u6xCsxU3QJy7XAeITxiBrmDWXy6BoV6PxOP43A9XucGIYsUU5a+saMxBSTl4VnP18XjBmNO0xbylBQGUDyqWoYwjvnyswJoRjoGSGRMP0VwZveo86AnaxazWnfzD+EnrYcDKeiiowpFMhHNAkB5jAQqneALp1s93kg2dOzRrnqWBY51+WpwUDU7lY/WBAiR0pRrx7/wfLTXUS3ZrrFYCqDx8qnc87BI8mINI4TpHC1XD2WNk2KWl8/FaDR6XizyesdE8Ej+4px70EH/Wr8BXa4/ZOgL61QAAAAASUVORK5CYII=" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
+      korbit: `<span class="ex-ico"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAY1BMVEX/VAD/////TwD/SwD/RAD/SAD/9O//d0b/9/P/pIb/YBv/5Nr///3/59z/ybj/4NT/hFj/oIP/YyL/mHb/ZCn/Ww//ajD/nn7/gFP/wqz/e0v/r5T/xrL/lHL/6uL/dEH/jWcSIiDRAAABTUlEQVRYhe2W3XKCMBBG80MgNSLWom1ttX3/pyywEEkI7iZOx5vsnZOck2+XDMhYrly5/q3Eg7ys1sRtS3HLijdFkGelPuIGeeacNyrIc643mEHseV+NXCwcy35BnxCDfOFg8PaJTQkLeyxCMRmcDDd+EW3dMJvDmL/jA8NZGl5hs7Gbh/mR+c7w7s7Bnv+B53czfA6A7Z/MT3MwLJWHDEYKFju/uaGG/Lb/OL67UQp4nZD/Vmn9z/jDyJ+fdH70/fF5/WB+h4+WePNTX4SX2R2++OZGxBi8/B3f3+wEvoL+d8OPq6RmEAfgt8Az8Qa6mtiFaJ3z+xZGgyF9tCw/e/4xhim/e38Kchd+/9ZwAcMV/SzUwP/4D02Nhh3yYgHBkrcGkiDET11QBH7/joEgWOPBQBAE80OpX1SgmtXzh+ULJsD+YqW9nXLlyoXXH/4YDMbV7Ti7AAAAAElFTkSuQmCC" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
+      coinone: `<span class="ex-ico"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAhFBMVEX///8CWf9Cg/9Hhv9IiP8sdv8Zaf8zef8rdP8KX/89gP8ncv84fP8GXP8PYv8ibv8AVf/5+/8AUv8VZv/z9/8AT//C1f/t8//U4f/N3f+vxv/h6//a5f+4zv/o7/9mmf9yof+fvP+Psf8ASP9/pf+Kq/9jkf9Sjv9gjP9znf+Vtv+mwv+IamV4AAADA0lEQVRYhe2W17qjIBSFI8SGBbHXqBlL1Pd/vwFLTAGTM7dzVnLnt37W3myU0+lXvzoWifKwKIowjgj5ufmSXCHWneBPEEi22RQX/0f2rEa66zjSLMd1A1drk+8R2YgkydIty5LucgPcJN9VQtKbLulUj36GcLUx+sIftdjS7QXwTJAcqYs/+ztdt+0N8EpwjeRTfmjZ9gp4jyBJAT4m+L3jeXfCu58SlCMCqXRvBTCCJTmznnuJcjGgVhRlA9h0eQ/LSDU86YnhDMKBSJC3EywbNWkY53GSttByHwB2KmpAM/sXgqXW8bYSyVMz2EO4MOMDQpUBWATPk8r4aeyyYSc4Ts0dSb9d/AxhVa91Rq17J7jqhQfIkYc3f//eJ7/dMwS8LpDJwxgrjOGZvCL9ZgM4VsF5HpUMwKQo/DZnN2ftwZXXg8xUVoB3E3Q5kWeC03FbkOBNyig695NNCY7MH+Z0C6BoocB/IrQNjs3fxNOoGLOwchYf+kgNRJNMWsVg61NCKWgBU/JHFTwl1ZrAwAO3R6uuvB18AVRHgFRUHy1BWwFHJWRAiB+xxmRoRi9uol/Bs2AT6DZqi7Ap3sb6fD73gi4khrEAZE20xinsKQAO/HdahgyZuqmMUlBmPsAzI1y535eoNORZlMI/TJd29lOlvIgkNRY3jcB9Z5F685/5s5rDrQYZl+/jSiYANwLittm/4sWuqqrRvBL8CVDAQgAV/yMbAm31U0KVP9V5GRFcxAgFf5v8q7baVVPV+umOIJdiQABuBNCIhjG+rX4KoL9yLOI8y/JwauDuh6AXDtpp2uyqOQt2XVl2PUAA7AA4iu86pDXU2bwAEKJ/KgAfAOIC5jaUeMnA7IzA1mbuOwB1Bx9nlqE09vXRI2AhgPLYTye6WgOYS/4nAPjsp1WMQH2sfwEwAkDwevCu2asoBlrEOwChMv3yrplNHStj99MSEOrqz/HvIbKiRDJjsOCIpSnr/Gc37iiuqx6YrKOgH+ok+vmF/UT8S5KESZL7/2D+1f+lvz1uQC7rKtv+AAAAAElFTkSuQmCC" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
+      gopax: `<span class="ex-ico"><img src="data:image/png;base64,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" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
+      binance: `<span class="ex-ico"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAIVBMVEVHcEzxuQjwuQvwuQrwuQvwuQrwuQrwuQrwuQrwuQvwuQsgtAndAAAACnRSTlMACezUfXp5d7Fl16HE1wAAAUBJREFUWIWll+sSxBAMRl1KW+//wNvpqiYEjW//dWbPQQSJMePftk3+MONTggwXDxluHjBkftlQ+EUD4ZcMjF8wVLza0PBKg8CrDCKvMHT4z4bQ41MKet45rSFy3lpuiFreGJ0hNHxjGK5C4jWGU+Qbw9kVWC/ylcHbrsAYL/LM4EcxeA2uGqYYJvxjqPlimPJ/A4kfj2SXD44ayPj+RS4D/WAZtbNJH4Sng9qDytL+8lFedg6IMO1/QMocohz4siWN4dmSbCj5WxtKUniZzwaS/9xA0tLL/H0u2P1FDTStqYEfjIAKNnwJeBDxbVxOJJKKaCpfc9AeJuMYX09bf5w5j1wo6JUGXqrwtQ4/LPDThj+u+POOFxh4iYMXWQPDR75rQEtVtFhGy3W0YUBbFrRpQts2tHFEW1e0eUbb9xn/A6bzLZ0Q55xMAAAAAElFTkSuQmCC" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
+      okx: `<span class="ex-ico"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAChklEQVR4nO2bzYoaQRSFP7t0WkRFXEh2Dj6IID6BguhG9E2SV8gTuHGvuHPRmvQLJA8guBeRmWEUnfEnC/MjmSz6Nth3iPVB7epwTx+boq7VBX/IAR+BKXD6T8c3oMs/uAfm78BgVGP+85l/c0sPfxlCznB+JbrcHjlgZ4Ae8EHZjBoxzq/DzeJoG9DGBqBtQBsbgLYBbUQBxGKxUEWMMZFoABxH9pvGJZNPpxO9Xo96vc7xeAykSSaTFItFFouFyFihUGA2m/Hy8hJovjGGwWBAp9MR1QHhFvLh4eEkpdVqibeqzWZTXGe1WonriNeA19dXccK73U6sCfrLX3I4HMQauwhqG9DGBqBtQBsbgLYBbWwA2ga0sQFIBalUSlwkHhe1HAC4rivWhPImmWyMoVQqUalUAm9vXdfF9308z+Pp6SmQJp1O0+l0aDQagbe3ruvieR7GGPGW+Or/wY/HY3Fj43leJOcDkawBm81GrHl8fLyCk7fYRVDbgDY2AG0D2tgAtA1oYwPQNqCNDSCKIul0WqzJZDJXcPIW0QcSxhjy+TzVajVwMxSPx/F9n36/z/PzcyBNNpul3W5TLpdFTdd0OmW5XF63GVqv1+LGJszJUKPRENdZr9fXb4bCNDZhTob2+71YE8abXQS1DWhjA9A2oI0NQNuANjYAbQPa2ACkgqhOecJoEomEWCN+mtFoRK1WC9xw3N3d4fu+2NhkMmG73bLdbgPNdxyH4XAoriPqBh3HCfx94CVhjqvCaEDu0d4X0DagjQ1A24A2NgBtA9o4wBdtE4p8d4Cv2i4U+QznG5RzIvgc5Z2N+WUS9zcWwpy/Lk//osv5irm2wWuNKfCJ81sPwA/fAnMooEeGRwAAAABJRU5ErkJggg==" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
+      bitget: `<span class="ex-ico"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAATlBMVEVHcEwA8P8A8P8A8P8A8P8A8P8A8P8A8P8A8P8A8P8bGxscAAAA9P8A+f8bEhEQkZkTdXwOoKoE3uwUaW8LtcANq7YZMTQVWV4ZKSoJydV2EPmBAAAACXRSTlMAIrjySdHkehO3eQtFAAABuElEQVRYha2X6YKDIAyE1XpW8Oih7vu/6EK3CEgSgu78bDvfmCCUZJlR3hR1x1JdNHl2VFnxzEZV6dnbIs2uVbTWn9/S/V132+vIz9i1voT2VP7nGf6qQOoX0hFCKD79h7+T720x2pYHQtBrAa+ffPfDru0hEECFdVD570bDHfXrPjZRP56v1IAtZOfrNgLvPz9f7YvsUr5SCEjJhwBp+SHA8y9x/xGQ+PwBIDn/AEjP9wHylZzvATw/M98FiDP5DkD8QPnCUQwwWYB9f16OYIIFuBU8zYdzbzWBBKcHoyX0huAubD9BR6O7Ch5BMgnee+ARBEQIq/DfxBH4sZxJgr8XRJxwrOK4G8E+UITgPAD7QFQRnkjxKmgAow8rDWD0YaUBjD6sNEATnC3QAQTbSRCgdta8azR/7XIdDGBY6CcAzwFweVAAgIQakwCQ0GZPAIALkwBA85kArH4ugMhnAfD6eQAynwGg6ucAvPwV+EEEIGL+DrrmOf4p5q+xuzrTry6a4FWX7VdXXWJcecb9emhBx7XVOZYwf4UPHGoFGSNLSYw8HBX/M3RdHvuuD57XR9/rw/eF8f8XRjeV/AHDSKgAAAAASUVORK5CYII=" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
+      gateio: `<span class="ex-ico"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACoElEQVRYhb2XP1LbQBTGv7eSwqTIjNMkgykk20ONOUHECQRju3Y4QXID7BuQKmXiOiSgEwAnQBcAS2NjT9JELfFqXwoBMRlrJTDy67T/fp+kfW+/JRQM2xtWDOtlF1AuwE0COQBweVSlomssCjNvQKM1cpnEAYFcQN22LsUsJiB947UvAHafD1dQwGZn3EyYjglwSmQDAMT/DfXOpKtYnN7945UK2OyMm8Q4BFBZBfyBANubOgnT8SrhwNweMA3VA8jJm8DMAQE+OAlkYgVvrgdD7QTis1/V9/taAY3WyAVRN4cdQ/H+1Y+Nk/nGt58HWtHMpO03ASDNc+0yoZyJncivhjkiHx3C9qZOWmTy4OvPDgcAYVhqVzeAiXplwYE0CzwNPrz6Vh2UBQcAQaBmJh74VCYcSL9AZt4Tq2AVAjJDSjMsW0DucZwXP6tdbQY3WiP3VXvCWf3aL0AmbT1V2H0w60p7LBgcZgpAsr20ABiZac7gQACUudEE0Ydl8SzwLquPmEIB8LlmfqXevv74VHi9PTnQ+YoE4oRsb1gxrbXfmnViOaPtx1bDzc64qVhc6MbI2c1rEfm1mMFnmnEV01Kntjd1HgO/9RbZwfga+bVYAACx6uuXJMe0+CLvd9jesFJvTw6KWDopqQ/M+etGa3wIEgU2HYdgOgNLH0QxkJ75TGgKEl0UcVTM/cvvG70HAlIb/uKifDPK4eXRRu3u6b4QRX4tTmZiB0BcJlymjPt4UAkjfz0UpEoSsdjYLKzjtjd1DEs9292AGUEiaW9RKi88CyJ/PUxmf7bBank/wNxP5E2mpcu99tne1DEN1YPIdc3zEStWAyWNw7wCVvjeaXtTxzDgEpTLRFtEcPAv5WJmhAQEzOo8SWYnkV8rtI/+ApaDD4vmJxDGAAAAAElFTkSuQmCC" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
+      lbank: `<span class="ex-ico"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAALVBMVEUDAgIAAQACAgIBAgICAQH+3QH+2gPbwzH43ilPQxErIQW+qyimkSKLeR5zYhXlo7MfAAAABHRSTlMCpUjRD10W1QAAAuZJREFUWIWtV1l2pDAMZLMsMM39jzveXZLBTSbRRycPrKIka52mIsu8bu9kXedl0rK81c6iIH6qHiFQPz7ZT2efxZ3XoSxZUP/4WDZRqBf/0L9gtgoD9HfHd5oVIED4v2w/gkMC8Pbvttc36QdIhX/YIYk5Ezhs08nHi1ZnFbtducETONP3jQBg7zjvVZIA4fkuKAQCbBRAOHZGrtG5ZADAsBNemLftUwiYcg8GTD1Orq7I13E2hCVYYCt4ETwSPlDeJS8RGLFM/kvWZN5V38n7dowAhEbM01YAkMAlY25vMZaMaRQKgLTASv3tqBQyEH80gGRwKoDgZlD3h89DAwj8SwNcggG6sQeg3gUSINwl8zPAjQ+VCTElRgzIuBFAjO0xA2NV6TgsyQMDgEAAbqm4AOI8GjlwYjyECRcPKAbGPV5jCjUSsXzKKAg/NVLuGciUPbl/3UeiZIBHfEFAA2Iy9bnQCdkcDLttUV6KCjj5CSDUvmpARSgAkGy3ALHwlIxg0wFgpD4zyDxjKdAA2zuAmLIpiAkBRL0bAKRgSXcom83nBUAQAQB1mzXA8QCAJkCTNCJZn+Mgl/Yde3Z+Z18AUI0kvIUsvH8BIAwk31VKR6oC9eL5FkooH5ZV2zJ4kY8A7cxllb6oF2/TWSIQPadz9oGVBUVRAH73AF1J0wBkR53JyGiHYLj5wj2AIqCaK40bSwTYlPykMxmsufUqdXv/0pl6gK6BjwCoB9jlke9OHPgglhUeDhh9c8XekgDGkWh0c20lJ5cFe0kALFjRRWrMqxaUxoJjnh80XZlvqxclghhwgohBM426as4To27+fpumMVUXGLaFn/xqkT5zufy2Ddvg4xXHfWRp8rjvLMWiSPBclsQ07zsykkFeDaKeoUaA5LqQ9q608qSzTb1+tBX0mIa4sOTVTyxdZbmQK1SyInoGr2cVax+zrv/YjYLtSj1cwR8tnr9fff8DYr3Z31+v/9sMu/s/LJdP3AE2Kt0AAAAASUVORK5CYII=" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
+      bingx: `<span class="ex-ico"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAclBMVEUAR/////8AP/96j/8ARP8AQv8ANP8ANv8AOf8AMf8APP8AL/+AlP9+kv9qif/c5v/1+f+IoP8ATP9XeP+2xf9aff8xYP+SqP8AK/87Y//o7v/Czf9Pc//L1v8qXf+fsf8dVP9jg//U3v+uvv+Dm/+mt/9Wfe5bAAABa0lEQVRYhe1W25aCMAw0laY3bwiKiAoq/v8vbo8L5wiEWu3D7gPzmGSmLUzSzmYTJkz4d+DaGJSau2skKkPXsAXAZl1kCQpGs5nAU1asNwALqoLNocF5IWXUT0darc5txdwtYJFesCshefmSfi8AUFTydfNlJ+kjAFAe2k2o3Qa+EIBjpZ+nx7Sf8RQAuAob3x4HcW8BiBXLiTAtsCQqIdtT0SUlEOVxlt6o8i5u9yzOBzZ5KjDrU5PcXez0itbtjOQ34BKzMfp9K5yd0kLLB0VfV8K1cgeYDPnlwWv1Bmzb8x6s8AO6Be8prMRnfLuHSxh/xgMFQo8Q+hHxRP1GbxdoJO3saSQuTd3ffosHd1r5t5lOzmYqdmq0maK8Dmvn4IFCjzTzwUijhioGDdV2rIsvx3pp2n/21cUSeLWl+8Hl+vAXuNV66LhIqvmb6715YOwQRx8YKnE8MGyBMijePXEEGjWywIQJE/4UP8dyFAGIvWEqAAAAAElFTkSuQmCC" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
+      xt: `<span class="ex-ico"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAV1BMVEUQERO4/w0AABPA/w0PDxOHtg+7/w2Kug8FABMLChOEsg8ODRMJBRNadxEaHxOv6g4WGhMeJhOz8A1JXxGr5Q4iKxNCWRJRahJVbxGBrBC5+g1NZRJ8pRATfnikAAABqElEQVRYhe2Wy5qDIAyFS0BErdJa23HqvP9zjndBEpAu5puFWSrnN+cImsvlrLP+aQlQ+A0FxRH9FdoHYDfgUWYE2npM1XCegnD7SjnXzyBB3bRkjCd7goCEMybre4CgskHvEib9QLh5CYu+J6RWDrM+RJj6XwlbD73/5brPxbXa9GYPwtAPBCpJAY2h7wnfYPlfCbrA94NqrXWMvYVA9D25RPfJRb12C+sxBUfPeEd4gJzb68DOzwnHT+BfsM9vup6Q+n75RuAtYP6RTYoTPtNvkZF65JhhhNF/XH4G4eddd/H5mYQMSH2o/6mGDfhJfhbjo/xMG45e5of8L3rHP5MRBpD8oiwg/qMIlP7wayD1B3tA/RuEYP8+fbgH2v8xAqKXck/wJYns3zyPOJLo+UcPBa5XHfowcHt44J91KPc/kNGucAjj9w6potDS1bsE2VAxqmdt/1zndfbLkbq6Uimqe23+3g13G0Fq/4CwEHYva3UhtX/QWgjOdpkJIf3iAhuyBoK//5nw1MSYl3PeVEcGxawkBs1XC2T+ZhXkqKsivutnnfW39QtHbxBIIiDSyAAAAABJRU5ErkJggg==" alt="" width="18" height="18" loading="eager" decoding="async" /></span>`,
     };
     const exIcon = (ex) => EX_ICONS[ex] || "";
 
@@ -3194,6 +3315,11 @@
     document.getElementById("alertsToggleBtn").addEventListener("click", () => {
       setAlertsEnabled(!alertsEnabled);
     });
+    document.getElementById("alertMinProfitInput").addEventListener("input", onAlertMinProfitInput);
+    document.getElementById("alertMinProfitInput").addEventListener("blur", commitAlertMinProfitInput);
+    document.getElementById("alertMinProfitInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); commitAlertMinProfitInput(); e.target.blur(); }
+    });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeOptModal();
     });
@@ -4057,7 +4183,8 @@
   <script>
     /* [arb-app 전용] localStorage 설정을 네이티브 ArbMonitorService(SharedPreferences)에 동기화 */
     (function () {
-      var KEYS = ["arb_muted_ex", "arb_hidden_syms", "arb_hidden_routes", "arb_amt_unit", "arb_amount", "arb_amount_usdt", "arb_alerts_enabled"];
+      var KEYS = ["arb_muted_ex", "arb_hidden_syms", "arb_hidden_routes", "arb_amt_unit", "arb_amount", "arb_amount_usdt", "arb_alerts_enabled", "arb_min_profit_krw"];
+      var IMMEDIATE_KEYS = { arb_muted_ex: 1, arb_hidden_syms: 1, arb_hidden_routes: 1, arb_alerts_enabled: 1, arb_min_profit_krw: 1 };
       function readLs(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
       function arbSyncNativeSettings() {
         try {
@@ -4068,6 +4195,31 @@
         } catch (e) {}
       }
       window.__arbSyncNativeSettings = arbSyncNativeSettings;
+      // 알림·숨김 관련 키가 바뀌면 1.5초 폴링을 기다리지 않고 즉시 네이티브로 동기화한다.
+      try {
+        var proto = window.Storage && window.Storage.prototype;
+        var origSetItem = proto && proto.setItem;
+        var origRemoveItem = proto && proto.removeItem;
+        if (proto && !proto.__arbSyncPatched) {
+          proto.__arbSyncPatched = true;
+          if (origSetItem) {
+            proto.setItem = function (k, v) {
+              origSetItem.call(this, k, v);
+              try {
+                if (this === window.localStorage && IMMEDIATE_KEYS[k]) arbSyncNativeSettings();
+              } catch (e) {}
+            };
+          }
+          if (origRemoveItem) {
+            proto.removeItem = function (k) {
+              origRemoveItem.call(this, k);
+              try {
+                if (this === window.localStorage && IMMEDIATE_KEYS[k]) arbSyncNativeSettings();
+              } catch (e) {}
+            };
+          }
+        }
+      } catch (e) {}
       setInterval(arbSyncNativeSettings, 1500);
       document.addEventListener("visibilitychange", arbSyncNativeSettings);
       window.addEventListener("pagehide", arbSyncNativeSettings);

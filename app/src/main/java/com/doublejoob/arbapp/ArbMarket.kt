@@ -58,6 +58,18 @@ object ArbMarket {
 
     private val ALERT_EXCHANGES = listOf("upbit", "bithumb", "korbit", "coinone", "gopax", "binance", "okx", "bitget", "gateio", "lbank")
 
+    /**
+     * 증권형·주식·ETF 토큰 기본 내장 시드(ArbFilters.STOCK_SEED_SYMS).
+     * Gate currencies API 로 6시간마다 갱신되는 목록과 합집합으로 차단한다.
+     */
+    val STOCK_SEED_SYMS: Set<String> = ArbFilters.STOCK_SEED_SYMS
+
+    /** Gate `/spot/currencies` 를 받아 증권형 토큰 심볼 집합(category stocks/gstocks/xstocks, 이름 규칙)을 돌려준다. */
+    fun fetchGateStockMeta(client: OkHttpClient): Set<String> {
+        val raw = get(client, "https://api.gateio.ws/api/v4/spot/currencies", 12)
+        return ArbFilters.parseGateStockSyms(raw)
+    }
+
     private fun num(v: Any?): Double {
         if (v == null || v == JSONObject.NULL) return 0.0
         return when (v) {

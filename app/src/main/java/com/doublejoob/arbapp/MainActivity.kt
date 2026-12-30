@@ -298,9 +298,16 @@ class MainActivity : Activity() {
                 val ed = prefs.edit()
                 for (k in arrayOf(
                     ArbSettings.K_MUTED_EX, ArbSettings.K_HIDDEN_SYMS, ArbSettings.K_HIDDEN_ROUTES,
-                    ArbSettings.K_AMT_UNIT, ArbSettings.K_AMOUNT, ArbSettings.K_AMOUNT_USDT
+                    ArbSettings.K_AMT_UNIT, ArbSettings.K_AMOUNT, ArbSettings.K_AMOUNT_USDT,
+                    ArbSettings.K_MIN_PROFIT
                 )) {
                     if (o.has(k) && !o.isNull(k)) ed.putString(k, o.optString(k))
+                }
+                // 추가 증권형 토큰 차단 목록(있으면 병합)
+                if (o.has(ArbSettings.K_STOCK_EXTRA) && !o.isNull(ArbSettings.K_STOCK_EXTRA)) {
+                    val raw = o.opt(ArbSettings.K_STOCK_EXTRA)
+                    val list = if (raw is org.json.JSONArray) raw.toString() else o.optString(ArbSettings.K_STOCK_EXTRA)
+                    ed.putString(ArbSettings.K_STOCK_EXTRA, list)
                 }
                 if (o.has(ArbSettings.K_ALERTS) && !o.isNull(ArbSettings.K_ALERTS)) {
                     val v = o.optString(ArbSettings.K_ALERTS, "").trim().lowercase()

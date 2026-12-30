@@ -26,6 +26,7 @@
             </intent-filter>
         </activity>
 
+        <!-- 3분 주기 백그라운드 기회 감시(ForegroundService, 상시 알림 1줄: "실시간 아비트라지 감시 중") -->
         <service
             android:name=".ArbMonitorService"
             android:exported="false"

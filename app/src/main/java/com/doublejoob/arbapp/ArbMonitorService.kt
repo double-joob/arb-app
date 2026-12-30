@@ -11,21 +11,21 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import okhttp3.OkHttpClient
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 백그라운드 푸시 알림 감시 서비스(ForegroundService, dataSync).
+ * 백그라운드 푸시 알림 감시 서비스(ForegroundService, dataSync) — 3분 주기.
  *
  * 별도 서버/Firebase 없이 폰 안에서 3분마다 10개 거래소(트래블룰 연동) 공개 시세를 직접 조회해
- * 실질 순수익 >= 30,000원(기본) 기회를 찾으면 상단 헤즈업 알림을 띄운다.
- *  - 상시 알림(IMPORTANCE_LOW) 1줄로 백그라운드 생존 유지
- *  - 기회 발견 시 IMPORTANCE_HIGH 헤즈업 알림 (탭하면 MainActivity)
+ * 실질 순수익 >= 알림 최소 수익(arb_min_profit_krw, 기본 30,000원) 기회를 찾으면 상단 헤즈업 알림을 띄운다.
+ *  - 상시 알림(IMPORTANCE_LOW) 1줄 "실시간 아비트라지 감시 중" — 소리·진동 없음, 탭하면 MainActivity
+ *  - 새 기회 발견 시 IMPORTANCE_HIGH 헤즈업 알림
  *  - 동일 경로(sym|buy|sell) 30분 쿨다운
- *  - arb_alerts_enabled / arb_muted_ex / arb_hidden_syms / arb_hidden_routes / 투자금 설정을 즉시 반영
+ *  - 증권형·주식·ETF 토큰 차단: 내장 시드(STOCK_SEED_SYMS) + Gate categories 6시간 캐시 + stock_excluded_syms
+ *  - 숨김 코인(arb_hidden_syms)·숨김 경로(arb_hidden_routes)는 대소문자 정규화해 100% 제외
+ *  - arb_alerts_enabled / arb_muted_ex / arb_min_profit_krw / 투자금 설정을 즉시 반영
  */
 class ArbMonitorService : Service() {
 
@@ -37,6 +37,8 @@ class ArbMonitorService : Service() {
         const val NOTI_MONITOR_ID = 1001
         const val ALERT_NOTI_BASE = 2000
         const val CHECK_INTERVAL_MS = 180_000L // 3분마다 시세 확인
+        const val STOCK_META_TTL_MS = 6 * 3600 * 1000L
+        const val MONITOR_TEXT = "실시간 아비트라지 감시 중"
     }
 
     private lateinit var prefs: SharedPreferences
@@ -99,7 +101,7 @@ class ArbMonitorService : Service() {
             return START_NOT_STICKY
         }
         createChannels()
-        goForeground("백그라운드 감시 시작 중...")
+        goForeground(MONITOR_TEXT)
         startWorker()
         return START_STICKY
     }
@@ -129,7 +131,7 @@ class ArbMonitorService : Service() {
                 setSound(null, null)
             }
             val alerts = NotificationChannel(CH_ALERTS, "아비트라지 기회 알림", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "3만원 이상 아비트라지 기회가 나오면 상단 팝업으로 알려줌"
+                description = "설정한 최소 수익 이상 아비트라지 기회가 나오면 상단 팝업으로 알려줌"
                 enableVibration(true)
                 enableLights(true)
             }
@@ -152,15 +154,16 @@ class ArbMonitorService : Service() {
 
     private fun buildMonitorNotification(text: String): Notification {
         val b = notifBuilder(CH_MONITOR)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("트래블룰 아비트라지 감시 중")
-            .setContentText(text)
+            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+            .setContentTitle(text)
+            .setContentText("새 기회가 잡히면 알림으로 알려드려요")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setContentIntent(contentIntent(1))
         if (Build.VERSION.SDK_INT < 26) {
             b.setPriority(Notification.PRIORITY_LOW)
+            b.setDefaults(0)
         }
         return b.build()
     }
@@ -219,7 +222,7 @@ class ArbMonitorService : Service() {
         else -> String.format(Locale.US, "%.6f", v)
     }
 
-    private fun nowHHMM(): String = SimpleDateFormat("HH:mm", Locale.KOREA).format(Date())
+    private fun nowHHMM(): String = java.text.SimpleDateFormat("HH:mm", Locale.KOREA).format(java.util.Date())
 
     // ---------- 감시 루프 ----------
     private fun startWorker() {
@@ -231,11 +234,8 @@ class ArbMonitorService : Service() {
                         stopMonitorNow()
                         break
                     }
-                    val summary = runCheck()
-                    updateMonitorNoti(summary)
+                    runCheck()
                 } catch (e: Throwable) {
-                    try { updateMonitorNoti("확인 지연 · ${nowHHMM()}") } catch (t: Throwable) {
-                    }
                 }
                 var slept = 0L
                 while (running.get() && slept < CHECK_INTERVAL_MS) {
@@ -253,13 +253,31 @@ class ArbMonitorService : Service() {
         }
     }
 
-    /** 거래소 공개 시세·호가를 조회해 조건(실질 순수익 >= 최소 순수익) 충족 시 헤즈업 알림 발송. */
-    private fun runCheck(): String {
-        val nowSec = System.currentTimeMillis() / 1000L
+    /** Gate 증권형 토큰 메타(6시간 캐시)를 확보한다. 실패하면 직전 캐시를 그대로 쓴다. */
+    private fun loadGateStockSyms(nowMs: Long): Set<String> {
+        val saved = ArbSettings.stockGateSyms(prefs)
+        val ts = ArbSettings.stockGateTs(prefs)
+        if (ts > 0L && nowMs - ts < STOCK_META_TTL_MS && saved.isNotEmpty()) return saved
+        val fresh = try {
+            ArbMarket.fetchGateStockMeta(client)
+        } catch (e: Exception) {
+            emptySet()
+        }
+        if (fresh.isNotEmpty()) {
+            ArbSettings.saveStockGateSyms(prefs, fresh, nowMs)
+            return fresh
+        }
+        return saved
+    }
+
+    /** 거래소 공개 시세·호가를 조회해 조건(실질 순수익 >= 알림 최소 수익) 충족 시 헤즈업 알림 발송. */
+    private fun runCheck(): Int {
+        val nowMs = System.currentTimeMillis()
+        val nowSec = nowMs / 1000L
         val snap = ArbMarket.fetchSnapshot(client)
         val mkts = snap.markets
         val krEmpty = listOf("upbit", "bithumb", "korbit", "coinone").all { (mkts[it] ?: emptyMap()).isEmpty() }
-        if (krEmpty) return "시세 조회 실패 · ${nowHHMM()}"
+        if (krEmpty) return 0
 
         val conv = mkts["upbit"]?.get("USDT")?.ask?.let { if (it > 0) it else snap.fx } ?: snap.fx
         val amount = ArbSettings.amountKrw(prefs, conv).toDouble()
@@ -267,6 +285,8 @@ class ArbMonitorService : Service() {
         val hiddenSyms = ArbSettings.hiddenSyms(prefs)
         val hiddenRoutes = ArbSettings.hiddenRoutes(prefs)
         val minProfit = ArbSettings.minProfit(prefs)
+        val gateStock = loadGateStockSyms(nowMs)
+        val seedBlock = ArbMarket.STOCK_SEED_SYMS + ArbSettings.stockExtraSyms(prefs)
 
         val alertEx = listOf("upbit", "bithumb", "korbit", "coinone", "gopax", "binance", "okx", "bitget", "gateio", "lbank")
         val symSet = LinkedHashSet<String>()
@@ -274,8 +294,12 @@ class ArbMonitorService : Service() {
 
         val cands = ArrayList<Cand>()
         for (sym in symSet) {
-            if (sym == "USDT" || sym == "USDC" || sym == "USD1") continue
-            if (hiddenSyms.contains(sym.uppercase())) continue
+            val symU = ArbFilters.normalizeSym(sym)
+            if (symU == "USDT" || symU == "USDC" || symU == "USD1") continue
+            // 숨김 코인: 어느 경로든 알림 제외
+            if (hiddenSyms.contains(symU)) continue
+            // 증권형 토큰(시드·추가 차단 목록): 어느 경로든 알림 제외
+            if (seedBlock.contains(symU)) continue
             val entries = ArrayList<Ent>()
             for (ex in alertEx) {
                 val meta = ArbMarket.EXCHANGES[ex] ?: continue
@@ -302,6 +326,10 @@ class ArbMonitorService : Service() {
                     if (b.ex == s.ex) continue
                     if (muted.contains(b.ex) || muted.contains(s.ex)) continue
                     if (b.buyKrw <= 0 || s.sellKrw <= 0) continue
+                    // 증권형 토큰: 시드에 없어도 Gate가 증권 카테고리로 태깅한 심볼은 Gate 레그 경로 차단
+                    if (ArbFilters.isStockBlockedRoute(symU, b.ex, s.ex, emptySet(), gateStock)) continue
+                    // 숨김 경로: "SYM|buy|sell"(심볼 대문자·거래소 소문자) 정규화 비교
+                    if (hiddenRoutes.contains(ArbFilters.routeKey(symU, b.ex, s.ex))) continue
                     // 트래블룰 허용 조합(peers)만
                     if (b.isGlobal != s.isGlobal) {
                         val krEx = if (b.isGlobal) s.ex else b.ex
@@ -312,7 +340,6 @@ class ArbMonitorService : Service() {
                         val krMeta = ArbMarket.EXCHANGES[b.ex]
                         if (krMeta != null && krMeta.peers.isNotEmpty() && !krMeta.peers.contains(s.ex)) continue
                     }
-                    if (hiddenRoutes.contains("${sym}|${b.ex}|${s.ex}".uppercase())) continue
                     if (b.wdOk == 0 || s.depOk == 0) continue
                     val grossPct = ((s.sellKrw - b.buyKrw) / b.buyKrw) * 100.0
                     if (grossPct <= 0 || grossPct >= 15.0) continue
@@ -323,7 +350,7 @@ class ArbMonitorService : Service() {
                         val liqScore = netPct * Math.max(0.05, Math.min(minVol, 50.0))
                         cands.add(
                             Cand(
-                                sym = sym, buyEx = b.ex, sellEx = s.ex, netPct = netPct, liqScore = liqScore,
+                                sym = symU, buyEx = b.ex, sellEx = s.ex, netPct = netPct, liqScore = liqScore,
                                 buyIsGlobal = b.isGlobal, sellIsGlobal = s.isGlobal,
                                 wdFeeCoin = b.wdFeeCoin, buyFeePct = b.feePct, sellFeePct = s.feePct
                             )
@@ -332,23 +359,23 @@ class ArbMonitorService : Service() {
                 }
             }
         }
-        if (cands.isEmpty()) return "이상 없음 · ${nowHHMM()}"
+        if (cands.isEmpty()) return 0
 
         val byPct = cands.sortedByDescending { it.netPct }.take(25)
         val byLiq = cands.sortedByDescending { it.liqScore }.take(25)
         val seen = HashSet<String>()
         val top = ArrayList<Cand>()
         for (c in byPct + byLiq) {
-            val pk = "${c.sym}|${c.buyEx}|${c.sellEx}"
+            val pk = ArbFilters.routeKey(c.sym, c.buyEx, c.sellEx)
             if (seen.add(pk)) top.add(c)
         }
 
         val cooldowns = ArbSettings.cooldowns(prefs)
         cooldowns.entries.removeAll { nowSec - it.value >= ArbSettings.DEFAULT_COOLDOWN_SEC }
-        val targets = top.filter { !cooldowns.containsKey("${it.sym}|${it.buyEx}|${it.sellEx}") }
+        val targets = top.filter { !cooldowns.containsKey(ArbFilters.routeKey(it.sym, it.buyEx, it.sellEx)) }
         if (targets.isEmpty()) {
             ArbSettings.saveCooldowns(prefs, cooldowns)
-            return "쿨다운 중 · ${nowHHMM()}"
+            return 0
         }
 
         val needed = LinkedHashSet<String>()
@@ -361,7 +388,7 @@ class ArbMonitorService : Service() {
 
         var alerts = 0
         for (c in targets) {
-            val key = "${c.sym}|${c.buyEx}|${c.sellEx}"
+            val key = ArbFilters.routeKey(c.sym, c.buyEx, c.sellEx)
             val bb = books["${c.buyEx}|${c.sym}"] ?: continue
             val sb = books["${c.sellEx}|${c.sym}"] ?: continue
             if (bb.asks.isEmpty() || sb.bids.isEmpty()) continue
@@ -374,7 +401,7 @@ class ArbMonitorService : Service() {
             }
         }
         ArbSettings.saveCooldowns(prefs, cooldowns)
-        return if (alerts > 0) "기회 ${alerts}건 알림 · ${nowHHMM()}" else "이상 없음 · ${nowHHMM()}"
+        return alerts
     }
 
     /** 실질 호가 매칭(투포인터). check.sh / calcMatchedDepth 와 같은 방식. */
