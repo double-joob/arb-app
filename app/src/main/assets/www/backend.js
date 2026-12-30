@@ -1,6 +1,11 @@
 /* 트래블룰 아비트라지 — 안드로이드 앱 내장 백엔드 (Flask app.py 포팅)
  * 거래소 공개 시세·오더북·입출금/네트워크 API 만 사용한다. (개인 키/시크릿 없음)
  * 모든 HTTP 요청은 네이티브 AndroidHttp 브리지(OkHttp)를 통해 CORS 없이 수행한다.
+ *
+ * 2026-12-31 갱신: 고팍스(방향별 호가·호가 스캔 캐시), 해외↔해외 USDT 표시용 원본 필드,
+ * 해외 전용 알트 스캔(/api/global_only_arbs, 주식·ETF 토큰 132종 제외), 김프 코인대여 배지
+ * (/api/lending_coins, 6시간 캐시·정적 폴백), 기록 6시간 자동 삭제·즐겨찾기 고정(/api/log_pin),
+ * depth_batch 40쌍·우선순위·5초 마감.
  */
 (function () {
   "use strict";
@@ -9,22 +14,28 @@
     upbit: {
       name: "업비트", region: "KR", currency: "KRW", fee_pct: 0.05,
       travel_rule: "VerifyVASP",
-      peers: ["bithumb", "korbit", "coinone", "binance", "okx", "bitget", "gateio", "lbank"],
+      peers: ["bithumb", "korbit", "coinone", "gopax", "binance", "okx", "bitget", "gateio", "lbank"],
     },
     bithumb: {
       name: "빗썸", region: "KR", currency: "KRW", fee_pct: 0.04,
       travel_rule: "CODE",
-      peers: ["upbit", "korbit", "coinone", "binance", "okx", "bitget", "gateio", "lbank"],
+      peers: ["upbit", "korbit", "coinone", "gopax", "binance", "okx", "bitget", "gateio", "lbank"],
     },
     korbit: {
       name: "코빗", region: "KR", currency: "KRW", fee_pct: 0.07,
       travel_rule: "CODE",
-      peers: ["upbit", "bithumb", "coinone", "binance", "okx", "bitget", "gateio", "lbank"],
+      peers: ["upbit", "bithumb", "coinone", "gopax", "binance", "okx", "bitget", "gateio", "lbank"],
     },
     coinone: {
       name: "코인원", region: "KR", currency: "KRW", fee_pct: 0.20,
       travel_rule: "CODE",
-      peers: ["upbit", "bithumb", "korbit", "binance", "okx", "bitget", "gateio", "lbank"],
+      peers: ["upbit", "bithumb", "korbit", "gopax", "binance", "okx", "bitget", "gateio", "lbank"],
+    },
+    gopax: {
+      name: "고팍스", region: "KR", currency: "KRW", fee_pct: 0.20,
+      travel_rule: "VerifyVASP",
+      peers: ["upbit", "bithumb", "korbit", "coinone", "binance", "okx", "bitget", "gateio"],
+      verified_dw: false,
     },
     binance: { name: "바이낸스", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "트래블룰 연동", verified_dw: false },
     okx: { name: "OKX", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "CODE / 계정주확인", verified_dw: false },
@@ -142,6 +153,7 @@
   }
   const errMsg = (e) => String(e && e.message ? e.message : e);
   const isTrueStr = (v) => String(v === undefined || v === null ? "" : v).toLowerCase() === "true";
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
   function setsIntersect(a, b) {
     for (const x of a) if (b.has(x)) return true;
@@ -160,6 +172,7 @@
   function pad2(n) { return n < 10 ? "0" + n : "" + n; }
   function hhmmss(d) { d = d || new Date(); return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds()); }
   function fmtSeenAt(d) { d = d || new Date(); return pad2(d.getMonth() + 1) + "/" + pad2(d.getDate()) + " " + hhmmss(d); }
+  function fmtStamp(d) { d = d || new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
   function utf8Len(s) {
     let n = 0;
     for (let i = 0; i < s.length; i++) {
@@ -175,6 +188,16 @@
     const out = {};
     for (const [k, v] of Object.entries(obj || {})) if (keep.has(k)) out[k] = v;
     return out;
+  }
+  function readJsonLS(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return null;
+  }
+  function writeJsonLS(key, obj) {
+    try { localStorage.setItem(key, JSON.stringify(obj)); } catch (e) {}
   }
 
   // Run fn over items with a concurrency limit. Never rejects; returns [{ok, value|error}].
@@ -252,6 +275,32 @@
     });
   }
 
+  // 메서드·헤더·본문 지원 (POST: 코빗 렌딩, 헤더: 빗썸·코인원 렌딩 등)
+  function httpReqEx(method, url, headers, body, timeoutMs) {
+    timeoutMs = timeoutMs || 6000;
+    if (typeof window !== "undefined" && window.__arbTestHttpEx) {
+      return Promise.resolve().then(() => window.__arbTestHttpEx(method, url, headers, body, timeoutMs));
+    }
+    return new Promise((resolve, reject) => {
+      const id = httpSeq++;
+      const timer = setTimeout(() => {
+        if (httpPending.has(id)) {
+          httpPending.delete(id);
+          reject(new Error("timeout"));
+        }
+      }, timeoutMs + 4000);
+      httpPending.set(id, { resolve, reject, timer });
+      try {
+        if (!window.AndroidHttp || typeof window.AndroidHttp.requestEx !== "function") throw new Error("native http bridge (ex) missing");
+        window.AndroidHttp.requestEx(id, String(method || "GET"), String(url), JSON.stringify(headers || {}), body === null || body === undefined ? "" : String(body), timeoutMs);
+      } catch (e) {
+        clearTimeout(timer);
+        httpPending.delete(id);
+        reject(e);
+      }
+    });
+  }
+
   // 네이티브(HttpBridge.kt)에서 evaluateJavascript 로 호출됨
   window.__arbHttpResolve = function (id, status, b64) {
     const p = httpPending.get(id);
@@ -274,6 +323,18 @@
   async function httpSoftJson(url, timeoutMs) {
     try {
       const res = await httpText(url, timeoutMs);
+      if (res.status < 400) return JSON.parse(res.text);
+    } catch (e) {}
+    return null;
+  }
+  async function httpJsonEx(method, url, headers, body, timeoutMs, raiseOnHttp) {
+    const res = await httpReqEx(method, url, headers, body, timeoutMs);
+    if (raiseOnHttp && res.status >= 400) throw new Error("HTTP " + res.status);
+    return JSON.parse(res.text);
+  }
+  async function httpSoftJsonEx(method, url, headers, body, timeoutMs) {
+    try {
+      const res = await httpReqEx(method, url, headers, body, timeoutMs);
       if (res.status < 400) return JSON.parse(res.text);
     } catch (e) {}
     return null;
@@ -472,6 +533,160 @@
     return out;
   }
 
+  // ---------- 고팍스 (활성 KRW 쌍 /book 스캔 + 메타·호가 캐시) ----------
+  const GOPAX_META_TTL = 300;
+  const GOPAX_BOOK_CACHE_TTL = 15;
+  const GOPAX_BOOK_SCAN_WORKERS = 2;
+  const GOPAX_BOOK_SCAN_BUDGET = 1.2;
+  const GOPAX_BOOK_SCAN_COLD_BUDGET = 2.0;
+  const GOPAX_BOOK_SCAN_TIMEOUT = 1.2;
+  const GOPAX_BOOK_MAX_AGE = 600;
+  const GOPAX_META_KEY = "arb_gopax_meta_v1";
+  const GOPAX_BOOK_KEY = "arb_gopax_book_v1";
+
+  async function fetchGopaxMeta() {
+    const [rt, rs, ra] = await Promise.allSettled([
+      httpJson("https://api.gopax.co.kr/trading-pairs", 5000, true),
+      httpSoftJson("https://api.gopax.co.kr/trading-pairs/stats", 5000),
+      httpSoftJson("https://api.gopax.co.kr/assets", 4000),
+    ]);
+    if (rt.status === "rejected") throw rt.reason;
+    const vol_map = {};
+    const sJson = rs.status === "fulfilled" ? rs.value : null;
+    if (Array.isArray(sJson)) {
+      for (const x of sJson) {
+        const nm = String((x && x.name) || "").toUpperCase();
+        if (!nm.endsWith("-KRW")) continue;
+        const sym = nm.slice(0, -4);
+        const p = toNum(x.close);
+        const bv = toNum(x.volume);
+        if (p > 0 && bv > 0) vol_map[sym] = round2((bv * p) / 1e8);
+      }
+    }
+    const fee_map = {};
+    const net_map = {};
+    const aJson = ra.status === "fulfilled" ? ra.value : null;
+    if (Array.isArray(aJson)) {
+      for (const a of aJson) {
+        const cur = String((a && a.id) || "").toUpperCase();
+        if (!cur) continue;
+        if (a.withdrawalFee !== null && a.withdrawalFee !== undefined && a.withdrawalFee !== "") {
+          const fv = Number(a.withdrawalFee);
+          if (Number.isFinite(fv)) fee_map[cur] = fv;
+        }
+        if (a.networkName) (net_map[cur] = net_map[cur] || []).push(a.networkName);
+      }
+    }
+    const krw_syms = [];
+    for (const x of rt.value || []) {
+      if (String((x && x.quoteAsset) || "").toUpperCase() !== "KRW") continue;
+      const sym = String((x && x.baseAsset) || "").toUpperCase();
+      if (sym && !krw_syms.includes(sym)) krw_syms.push(sym);
+    }
+    return { krw: krw_syms, vol: vol_map, fee: fee_map, net: net_map };
+  }
+
+  async function gopaxScanBooks(syms, budget) {
+    const out = {};
+    if (!syms || !syms.length) return out;
+    if (budget === undefined) budget = GOPAX_BOOK_SCAN_BUDGET;
+    const deadline = Date.now() + budget * 1000;
+    const one = async (sym) => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (Date.now() >= deadline) return null;
+        try {
+          const res = await httpText("https://api.gopax.co.kr/trading-pairs/" + encodeURIComponent(sym) + "-KRW/book", GOPAX_BOOK_SCAN_TIMEOUT * 1000);
+          if (res.status === 429) { await sleep(250); continue; }
+          if (res.status >= 400) return null;
+          const d = JSON.parse(res.text) || {};
+          const asks = [];
+          const bids = [];
+          for (const x of d.ask || []) {
+            if (!Array.isArray(x) || x.length < 3) continue;
+            const p = toNum(x[1]), q = toNum(x[2]);
+            if (p > 0 && q > 0) asks.push(p);
+          }
+          for (const x of d.bid || []) {
+            if (!Array.isArray(x) || x.length < 3) continue;
+            const p = toNum(x[1]), q = toNum(x[2]);
+            if (p > 0 && q > 0) bids.push(p);
+          }
+          return [asks.length ? Math.min.apply(null, asks) : 0, bids.length ? Math.max.apply(null, bids) : 0];
+        } catch (e) {
+          if (Date.now() >= deadline) return null;
+          await sleep(150);
+        }
+      }
+      return null;
+    };
+    const results = await pmap(syms, GOPAX_BOOK_SCAN_WORKERS, async (sym) => {
+      if (Date.now() >= deadline) return null;
+      try { return await one(sym); } catch (e) { return null; }
+    });
+    syms.forEach((sym, i) => {
+      const r = results[i];
+      if (r && r.ok && r.value !== null && r.value !== undefined) out[sym] = r.value;
+    });
+    return out;
+  }
+
+  async function getGopax() {
+    const now = Date.now() / 1000;
+    const metaCache = readJsonLS(GOPAX_META_KEY);
+    let meta = metaCache && metaCache.data ? metaCache.data : null;
+    const metaTs = metaCache && metaCache.ts ? Number(metaCache.ts) : 0;
+    if (!meta || (now - metaTs) >= GOPAX_META_TTL) {
+      try {
+        const fresh = await fetchGopaxMeta();
+        writeJsonLS(GOPAX_META_KEY, { ts: now, data: fresh });
+        meta = fresh;
+      } catch (e) {
+        if (!meta) throw e;
+      }
+    }
+    for (const [sym, nets] of Object.entries(meta.net || {})) {
+      const arr = CHAIN_CACHE[sym] = CHAIN_CACHE[sym] || [];
+      for (const n of nets || []) arr.push(n);
+    }
+    const krw_syms = meta.krw || [];
+    const vol_map = meta.vol || {};
+    const fee_map = meta.fee || {};
+
+    const bc = readJsonLS(GOPAX_BOOK_KEY);
+    const cache = (bc && bc.data && bc.data.books) ? bc.data : { books: {}, at: {} };
+    const books = cache.books || (cache.books = {});
+    const at = cache.at || (cache.at = {});
+    const krwSet = new Set(krw_syms);
+    for (const k of Object.keys(books)) if (!krwSet.has(k)) { delete books[k]; delete at[k]; }
+    const now2 = Date.now() / 1000;
+    const stale = krw_syms.filter((s) => (now2 - Number(at[s] || 0)) >= GOPAX_BOOK_CACHE_TTL);
+    if (stale.length) {
+      stale.sort((a, b) => Number(at[a] || 0) - Number(at[b] || 0));
+      const validNow = krw_syms.filter((s) => (now2 - Number(at[s] || 0)) <= GOPAX_BOOK_MAX_AGE).length;
+      const budget = validNow * 2 < krw_syms.length ? GOPAX_BOOK_SCAN_COLD_BUDGET : GOPAX_BOOK_SCAN_BUDGET;
+      const scanned = await gopaxScanBooks(stale, budget);
+      const doneAt = Date.now() / 1000;
+      let any = false;
+      for (const [sym, val] of Object.entries(scanned)) { books[sym] = val; at[sym] = doneAt; any = true; }
+      if (any) writeJsonLS(GOPAX_BOOK_KEY, { ts: doneAt, data: { books, at } });
+    }
+    const out = {};
+    const now3 = Date.now() / 1000;
+    for (const sym of krw_syms) {
+      const bk = books[sym];
+      if (!bk || bk.length < 2) continue;
+      if ((now3 - Number(at[sym] || 0)) > GOPAX_BOOK_MAX_AGE) continue;
+      const ask = toNum(bk[0]);
+      const bid = toNum(bk[1]);
+      if (ask <= 0 && bid <= 0) continue;
+      const vol = toNum(vol_map[sym] || 0);
+      const row = [ask, bid, vol, 1, 1];
+      if (fee_map[sym] !== undefined) row.push(fee_map[sym]);
+      out[sym] = row;
+    }
+    return out;
+  }
+
   async function getOkx() {
     const j = await httpJson("https://www.okx.com/api/v5/market/tickers?instType=SPOT", 5000, true);
     const out = { USDT: [1.0, 1.0, 99999.0, 1, 1] };
@@ -576,7 +791,7 @@
   async function getLbank() {
     const [tr, sr] = await Promise.allSettled([
       httpJson("https://api.lbkex.com/v2/ticker/24hr.do?symbol=all", 5000, true),
-      httpSoftJson("https://api.lbkex.com/v2/withdrawConfigs.do", 4000),
+      httpSoftJson("https://api.lbkex.com/v2/withdrawConfigs.do?_=" + Date.now(), 4000),
     ]);
     if (tr.status === "rejected") throw tr.reason;
     const withdrawMap = {};
@@ -724,7 +939,7 @@
   const CMC_PLATFORM_CACHE = new Map();
 
   const CMC_SLUGS = {
-    upbit: "upbit", bithumb: "bithumb", korbit: "korbit", coinone: "coinone",
+    upbit: "upbit", bithumb: "bithumb", korbit: "korbit", coinone: "coinone", gopax: "gopax",
     binance: "binance", okx: "okx", bitget: "bitget", gateio: "gate",
     lbank: "lbank", bingx: "bingx", xt: "xt",
   };
@@ -841,7 +1056,7 @@
   const NORM_CHAIN_MAP = (function () {
     const groups = [
       ["ETH", ["ETH", "ERC20", "ETHEREUM", "ETHEREUMMAINNET"]],
-      ["BSC", ["BSC", "BEP20", "BNB", "BNBSMARTCHAIN", "BSCMAINNET"]],
+      ["BSC", ["BSC", "BEP20", "BNB", "BNBSMARTCHAIN", "BSCMAINNET", "BNBSMARTCHAINBEP20", "BINANCECOIN"]],
       ["TRX", ["TRX", "TRC20", "TRON"]],
       ["ARB", ["ARB", "ARBITRUM", "ARBITRUMONE", "ARBONE", "ARBETH", "ARBEVM"]],
       ["OP", ["OP", "OPTIMISM", "OPETH", "OPMAINNET"]],
@@ -851,23 +1066,23 @@
       ["AVAX", ["AVAX", "AVAXC", "AVAXCCHAIN", "AVAXXCHAIN", "AVALANCHE", "AVALANCHEC", "AVALANCHECCHAIN", "CCHAIN"]],
       ["SUI", ["SUI", "SUIMAINNET"]],
       ["APT", ["APT", "APTOS"]],
-      ["TON", ["TON", "THEOPENNETWORK"]],
+      ["TON", ["TON", "THEOPENNETWORK", "THEOPENNETWORKTON"]],
       ["KAIA", ["KAIA", "KLAY", "KLAYTN"]],
       ["NEAR", ["NEAR", "NEARPROTOCOL"]],
       ["ATOM", ["ATOM", "COSMOS", "COSMOSHUB"]],
       ["XRP", ["XRP", "XRPL", "RIPPLE", "XRPLEDGER"]],
-      ["XLM", ["XLM", "STELLAR", "STELLARLUMEN", "STELLARNETWO"]],
+      ["XLM", ["XLM", "STELLAR", "STELLARLUMEN", "STELLARLUMENS", "STELLARNETWO", "STELLARNETWORK"]],
       ["BTC", ["BTC", "BITCOIN", "BTCSEGWIT", "LIGHTNINGNET"]],
       ["LTC", ["LTC", "LITECOIN"]],
       ["DOGE", ["DOGE", "DOGECOIN"]],
       ["BCH", ["BCH", "BITCOINCASH", "BCHN"]],
-      ["BSV", ["BSV", "BCHSV"]],
+      ["BSV", ["BSV", "BCHSV", "BITCOINSV"]],
       ["ADA", ["ADA", "CARDANO"]],
       ["DOT", ["DOT", "POLKADOT", "POLKADOTASSE", "DOTASSETHUBP", "ASSETHUBPOLK"]],
       ["STRK", ["STARKNET", "STRK", "STRKETH"]],
       ["ZK", ["ZK", "ZKETH", "ZKSYNC", "ZKSYNCERA", "ZKSERA", "ZKS20", "ERA"]],
       ["LINEA", ["LINEA", "LINEAETH"]],
-      ["SCROLL", ["SCROLL", "SCROLLETH"]],
+      ["SCROLL", ["SCROLL", "SCROLLETH", "SCR"]],
       ["TAIKO", ["TAIKO", "TAIKOETH"]],
       ["MANTLE", ["MANTLE", "MNT"]],
       ["SONIC", ["SONIC", "S"]],
@@ -908,7 +1123,11 @@
       ["FRAX", ["FRAX", "FRAXTAL"]],
       ["HPP", ["HPP", "HPPMAINET"]],
       ["RITUAL", ["RITUAL", "RITUALCHAIN"]],
-      ["SCROLL", ["SCR"]],
+      ["ETHW", ["ETHW", "ETHEREUMPOW", "ETHPOW"]],
+      ["HBAR", ["HBAR", "HEDERA"]],
+      ["ZEC", ["ZEC", "ZCASH"]],
+      ["XEC", ["XEC", "ECASH"]],
+      ["SGB", ["SGB", "SONGBIRD"]],
     ];
     const m = {};
     for (const [canon, aliases] of groups) for (const a of aliases) m[a] = canon;
@@ -1016,6 +1235,19 @@
         }
       }
     };
+    const loadGopax = async () => {
+      const arr = await httpJson("https://api.gopax.co.kr/assets", 4000, false);
+      for (const a of arr || []) {
+        const sym = String(a.id || "").toUpperCase();
+        if (!sym || sym === "KRW") continue;
+        if (a.englishName) names.set("gopax|" + sym, a.englishName);
+        const net = a.networkName;
+        if (net) {
+          addChain("gopax", sym, net);
+          (CHAIN_CACHE[sym] = CHAIN_CACHE[sym] || []).push(net);
+        }
+      }
+    };
     const loadBitget = async () => {
       const j = await httpJson("https://api.bitget.com/api/v2/spot/public/coins", 4000, false);
       for (const c of (j && j.data) || []) {
@@ -1081,7 +1313,7 @@
       }
     };
 
-    const tasks = [loadUpbit, loadBithumb, loadBithumbChains, loadKorbit, loadCoinone, loadBitget, loadGate, loadXt];
+    const tasks = [loadUpbit, loadBithumb, loadBithumbChains, loadKorbit, loadCoinone, loadGopax, loadBitget, loadGate, loadXt];
     for (const [k, slug] of Object.entries(CMC_SLUGS)) tasks.push(() => loadCmc(k, slug));
     await pmap(tasks, 20, (fn) => fn());
 
@@ -1237,13 +1469,17 @@
   }
 
   // ---------- snapshot + cache ----------
-  const SNAPSHOT_V = 13;
-  const SNAP_STORAGE_KEY = "arb_snapshot_cache_v13";
+  const SNAPSHOT_V = 14;
+  const SNAP_STORAGE_KEY = "arb_snapshot_cache_v14";
   let cacheSnap = null; // {ts: ms, data}
   let inflightSnap = null;
 
   function readCache(maxAgeSec) {
     if (cacheSnap && cacheSnap.data && cacheSnap.data.v === SNAPSHOT_V && (Date.now() - cacheSnap.ts) < maxAgeSec * 1000) return cacheSnap.data;
+    return null;
+  }
+  function readRawSnapshot() {
+    if (cacheSnap && cacheSnap.data && cacheSnap.data.v === SNAPSHOT_V) return cacheSnap.data;
     return null;
   }
   function writeCache(payload) {
@@ -1262,13 +1498,13 @@
 
   async function doFetchMarketSnapshot() {
     const fetchers = [
-      ["upbit", getUpbit], ["bithumb", getBithumb], ["korbit", getKorbit], ["coinone", getCoinone],
+      ["upbit", getUpbit], ["bithumb", getBithumb], ["korbit", getKorbit], ["coinone", getCoinone], ["gopax", getGopax],
       ["binance", getBinance], ["okx", getOkx], ["bitget", getBitget], ["gateio", getGateio],
       ["lbank", getLbank], ["bingx", getBingx], ["xt", getXt], ["fx", getFx],
     ];
     const raw = {};
     const errors = {};
-    const results = await pmap(fetchers, 13, (f) => f[1]());
+    const results = await pmap(fetchers, 15, (f) => f[1]());
     fetchers.forEach((f, i) => {
       const r = results[i];
       if (r.ok) raw[f[0]] = r.value;
@@ -1279,9 +1515,10 @@
     if (!(typeof fx === "number" && Number.isFinite(fx) && fx > 0)) fx = 1340.0;
 
     const krSyms = new Set();
-    for (const krEx of ["upbit", "bithumb", "korbit", "coinone"]) {
+    for (const krEx of ["upbit", "bithumb", "korbit", "coinone", "gopax"]) {
       for (const [sym, val] of Object.entries(raw[krEx] || {})) {
-        if (val[2] >= 0.3) krSyms.add(sym);
+        // 고팍스는 거래 재개 초기라 거래대금이 0이어도 실제 호가가 있으면 원화 거래 종목으로 본다
+        if (val[2] >= 0.3 || (krEx === "gopax" && (val[0] > 0 || val[1] > 0))) krSyms.add(sym);
       }
     }
     const symCounts = {};
@@ -1323,6 +1560,8 @@
       ex_chains: exChains,
       coin_count: sharedSyms.size,
       errors: errors,
+      fetched_at: hhmmss(),
+      fetched_ts: Date.now() / 1000,
     };
     if (Object.keys(filtered).length) writeCache(snapshot);
     return snapshot;
@@ -1334,6 +1573,247 @@
     return inflightSnap;
   }
 
+  // ---------- 국내 거래소 코인대여(렌딩) 지원 종목 ----------
+  const LENDING_TTL = 6 * 3600;
+  const LENDING_CACHE_KEY = "arb_lending_cache_v1";
+  const BITHUMB_CODE_MAP_KEY = "arb_bithumb_code_map_v1";
+  const LENDING_STATIC = {
+    upbit: {
+      name: "업비트", service: "코인빌리기", has_service: true,
+      basis: "공식 공지 기준 (2026-09-18)",
+      source_url: "https://www.upbit.com/service_center/notice?id=1444446265",
+      detail: "공지 2026-04-09 개편 25종 + 2026-09-18 6종(ENA·IN·JTO·NEAR·SAHARA·WLD) 추가 기준 · 공개 API 없음(로그인 필요)",
+      symbols: [
+        "ADA", "ALGO", "AVAX", "BCH", "BTC", "DOGE", "ETC", "ETH", "FIL", "HBAR",
+        "LINK", "MNT", "ONDO", "PEPE", "SAND", "SEI", "SHIB", "SOL", "SUI", "TRX",
+        "USDC", "USDT", "VIRTUAL", "XLM", "XRP", "ENA", "IN", "JTO", "NEAR", "SAHARA", "WLD",
+      ],
+    },
+    bithumb: {
+      name: "빗썸", service: "코인대여(렌딩플러스)", has_service: true,
+      basis: "공식 페이지 확인 (2026-12-30)",
+      source_url: "https://www.bithumb.com/react/lending-plus/intro",
+      detail: "2026-12-30 공식 페이지에서 확인한 목록 · 실시간 API 조회 전이거나 실패했을 때 사용",
+      symbols: [
+        "BTC", "ETH", "ETC", "XRP", "BCH", "TRX", "ADA", "LINK", "UNI", "AAVE",
+        "SHIB", "POL", "XLM", "KAIA", "ALGO", "DOGE", "BNB", "SOL", "ENS", "AVAX",
+        "HBAR", "ARB", "SUI", "WLD", "SEI", "PEPE", "MNT", "USDT", "USDC", "ONDO",
+        "NEAR", "ENA", "VIRTUAL", "PENGU", "TRUMP",
+      ],
+    },
+    korbit: {
+      name: "코빗(디지털엑스)", service: "코인 렌딩", has_service: true,
+      basis: "공식 페이지 확인 (2026-12-30)",
+      source_url: "https://digitalx.miraeasset.com/service/lending",
+      detail: "2026-12-30 공식 페이지에서 확인한 목록 · 실시간 API 조회 전이거나 실패했을 때 사용",
+      symbols: [
+        "USDT", "USDC", "BTC", "XRP", "ETH", "DOGE", "SOL", "ADA", "TRX", "SUI",
+        "BNB", "PAXG", "KAIA", "PCI", "PEPE", "SHIB", "AAVE", "ALGO", "LINK", "XLM", "BCH",
+      ],
+    },
+    coinone: {
+      name: "코인원", service: "코인빌리기", has_service: true,
+      basis: "공식 페이지 확인 (2026-12-30)",
+      source_url: "https://coinone.co.kr/service/coin-borrowing",
+      detail: "2026-12-30 공식 페이지에서 확인한 목록 · 실시간 API 조회 전이거나 실패했을 때 사용",
+      symbols: ["BTC", "ETH", "XRP", "USDT", "DOGE", "SOL"],
+    },
+    gopax: {
+      name: "고팍스", service: "없음", has_service: false,
+      basis: "2026-12-30 사이트 확인",
+      source_url: "https://www.gopax.co.kr/",
+      detail: "고팍스는 코인대여(렌딩) 서비스를 운영하지 않음",
+      symbols: [],
+    },
+  };
+  const LENDING_LIVE_EX = ["bithumb", "korbit", "coinone"];
+  const LENDING_LIVE_DETAIL = {
+    bithumb: "빗썸 코인대여 공개 API(available-coins)",
+    korbit: "디지털엑스 코인 렌딩 공개 API(getCurrencyPolicies)",
+    coinone: "코인원 코인빌리기 공개 API(lending/symbols)",
+  };
+  const BITHUMB_CODE_MAP_TTL = 7 * 24 * 3600;
+
+  function lendingStaticEntry(ex, note) {
+    const base = LENDING_STATIC[ex];
+    const has = Boolean(base.has_service);
+    const symbols = (base.symbols || []).slice();
+    const entry = {
+      name: base.name,
+      service: base.service,
+      has_service: has,
+      status: has ? "ok" : "none",
+      symbols: symbols,
+      count: symbols.length,
+      source: !has ? "site" : (ex === "upbit" ? "notice" : "static"),
+      basis: base.basis,
+      source_url: base.source_url,
+      detail: base.detail,
+    };
+    if (note) entry.detail = note + " · " + entry.detail;
+    return entry;
+  }
+
+  function buildLendingStaticAll() {
+    const out = {};
+    for (const ex of Object.keys(LENDING_STATIC)) out[ex] = lendingStaticEntry(ex);
+    return out;
+  }
+
+  async function lendingFetchCoinone() {
+    const headers = { Origin: "https://coinone.co.kr", Referer: "https://coinone.co.kr/" };
+    const j = await httpJsonEx("GET", "https://api-gateway.coinone.co.kr/exchange/v1/lending/symbols", headers, "", 5000, true);
+    const syms = ((j || {}).body || {}).symbols || [];
+    const out = [];
+    for (const s of syms) {
+      const u = String(s || "").toUpperCase().trim();
+      if (u && !out.includes(u)) out.push(u);
+    }
+    if (!out.length) throw new Error("empty coinone lending symbols");
+    return out;
+  }
+
+  async function lendingFetchKorbit() {
+    const url = "https://porto.korbit.co.kr/lending/v1/getCurrencyPolicies";
+    const headers = {
+      "Content-Type": "application/json",
+      Origin: "https://digitalx.miraeasset.com",
+      Referer: "https://digitalx.miraeasset.com/",
+    };
+    let cursor = "";
+    const policies = [];
+    for (let i = 0; i < 8; i++) {
+      const body = cursor ? JSON.stringify({ page: { cursor: cursor } }) : "{}";
+      const j = (await httpJsonEx("POST", url, headers, body, 5000, true)) || {};
+      for (const p of j.policies || []) policies.push(p);
+      const nxt = String(((j.page || {}).cursor) || "");
+      if (!nxt || nxt === cursor) break;
+      cursor = nxt;
+    }
+    const out = [];
+    for (const p of policies) {
+      if (!p || !p.canBeLoan) continue;
+      const s = String(p.currency || "").toUpperCase().trim();
+      if (s && !out.includes(s)) out.push(s);
+    }
+    if (!out.length) throw new Error("empty korbit lending currencies");
+    return out;
+  }
+
+  async function lendingFetchBithumb() {
+    const headers = { Origin: "https://www.bithumb.com", Referer: "https://www.bithumb.com/" };
+    const j = await httpJsonEx("GET", "https://gw.bithumb.com/exchange/v1/lending/downturn/available-coins", headers, "", 5000, true);
+    const codes = (((j || {}).data) || {}).lendAvailableCoins || [];
+    if (!codes.length) throw new Error("empty bithumb lending coins");
+    const now = Date.now() / 1000;
+    const cachedMap = readJsonLS(BITHUMB_CODE_MAP_KEY);
+    let code_map = {};
+    let mapFresh = false;
+    if (cachedMap && cachedMap.map && typeof cachedMap.map === "object") {
+      code_map = cachedMap.map;
+      mapFresh = (now - Number(cachedMap.ts || 0)) < BITHUMB_CODE_MAP_TTL;
+    }
+    if (!Object.keys(code_map).length || !mapFresh) {
+      try {
+        const ri = await httpJsonEx("GET", "https://gw.bithumb.com/exchange/v1/comn/intro", headers, "", 6000, true);
+        const coinList = (((ri || {}).data) || {}).coinList || [];
+        const fresh = {};
+        for (const c of coinList) {
+          const ct = String((c || {}).coinType || "").trim();
+          const cs = String((c || {}).coinSymbol || "").toUpperCase().trim();
+          if (ct && cs) fresh[ct] = cs;
+        }
+        if (Object.keys(fresh).length) {
+          code_map = fresh;
+          writeJsonLS(BITHUMB_CODE_MAP_KEY, { ts: now, map: fresh });
+        }
+      } catch (e) {}
+    }
+    if (!Object.keys(code_map).length) throw new Error("bithumb coin code map unavailable");
+    const out = [];
+    for (const c of codes) {
+      const s = code_map[String(c)];
+      if (s && !out.includes(s)) out.push(s);
+    }
+    if (!out.length) throw new Error("bithumb lending symbols unmapped");
+    return out;
+  }
+
+  let lendingInflight = null;
+  async function getLendingInfo(allowFetch, force) {
+    const now = Date.now() / 1000;
+    const cachedRaw = readJsonLS(LENDING_CACHE_KEY);
+    const cached = (cachedRaw && cachedRaw.exchanges && typeof cachedRaw.exchanges === "object") ? cachedRaw : null;
+    if (cached) {
+      const age = now - Number(cached.ts || 0);
+      if (!force && age < LENDING_TTL) return [cached.exchanges, Number(cached.ts || 0)];
+    }
+    if (!allowFetch) {
+      if (cached) return [cached.exchanges, Number(cached.ts || 0)];
+      return [buildLendingStaticAll(), 0];
+    }
+    if (lendingInflight && !force) return lendingInflight;
+    const task = (async () => {
+      const c2 = readJsonLS(LENDING_CACHE_KEY);
+      if (!force && c2 && c2.exchanges && (Date.now() / 1000 - Number(c2.ts || 0)) < LENDING_TTL) {
+        return [c2.exchanges, Number(c2.ts || 0)];
+      }
+      const prev = (cached && cached.exchanges) ? cached.exchanges : {};
+      const results = {};
+      results.upbit = lendingStaticEntry("upbit");
+      results.gopax = lendingStaticEntry("gopax");
+      const liveRes = await pmap(LENDING_LIVE_EX, 3, async (ex) => {
+        if (ex === "bithumb") return lendingFetchBithumb();
+        if (ex === "korbit") return lendingFetchKorbit();
+        if (ex === "coinone") return lendingFetchCoinone();
+        throw new Error("no live source");
+      });
+      const vals = {};
+      LENDING_LIVE_EX.forEach((ex, i) => {
+        const r = liveRes[i];
+        vals[ex] = r.ok ? r.value : r.error;
+      });
+      const stamp = fmtStamp(new Date());
+      for (const ex of LENDING_LIVE_EX) {
+        const base = LENDING_STATIC[ex];
+        const val = vals[ex];
+        const pe = prev && typeof prev[ex] === "object" ? prev[ex] : null;
+        if (Array.isArray(val) && val.length) {
+          results[ex] = {
+            name: base.name, service: base.service, has_service: true,
+            status: "ok", symbols: val, count: val.length,
+            source: "live", basis: "실시간 API (" + stamp + ")",
+            source_url: base.source_url,
+            detail: (LENDING_LIVE_DETAIL[ex] || "공개 API") + " · 6시간 캐시",
+          };
+        } else if (pe && pe.status === "ok" && pe.symbols && pe.symbols.length) {
+          results[ex] = Object.assign({}, pe, { source: "cache", detail: "실시간 API 갱신 실패 · 직전 조회 목록 사용" });
+        } else {
+          results[ex] = lendingStaticEntry(ex);
+        }
+      }
+      const ordered = {};
+      for (const ex of ["upbit", "bithumb", "korbit", "coinone", "gopax"]) if (results[ex]) ordered[ex] = results[ex];
+      const ts = Date.now() / 1000;
+      writeJsonLS(LENDING_CACHE_KEY, { ts: ts, exchanges: ordered });
+      return [ordered, ts];
+    })();
+    lendingInflight = task;
+    try { return await task; } finally { if (lendingInflight === task) lendingInflight = null; }
+  }
+
+  async function apiLendingCoins() {
+    const res = await getLendingInfo(true, false);
+    const exchanges = res[0], ts = res[1];
+    return {
+      ok: true,
+      ts: ts,
+      fetched_at: ts ? hhmmss(new Date(ts * 1000)) : "",
+      ttl_sec: LENDING_TTL,
+      exchanges: exchanges,
+    };
+  }
+
   // ---------- API endpoints ----------
   async function apiLoad() {
     let cached = readCache(25);
@@ -1342,15 +1822,19 @@
     const hints = cached.network_hints || NETWORK_HINTS;
     const blockedPairs = cached.blocked_pairs || {};
     const exChains = cached.ex_chains || {};
+    const lendingRes = await getLendingInfo(false, false);
     const payload = {
       exchanges: EXCHANGES,
       network_hints: hints,
       blocked_pairs: blockedPairs,
       ex_chains: exChains,
+      lending: lendingRes[0],
       fx: cached.fx,
       markets: mkts,
       coin_count: cached.coin_count || 0,
       errors: cached.errors || {},
+      fetched_at: cached.fetched_at || "",
+      fetched_ts: cached.fetched_ts || 0,
     };
     if (utf8Len(JSON.stringify(payload)) > 58000) {
       const scores = {};
@@ -1369,15 +1853,18 @@
 
   async function apiPrices() {
     const snap = await fetchMarketSnapshot();
+    const lendingRes = await getLendingInfo(false, false);
     return {
       ok: true,
       fx: snap.fx,
       markets: snap.markets,
       network_hints: snap.network_hints || NETWORK_HINTS,
       blocked_pairs: snap.blocked_pairs || {},
+      lending: lendingRes[0],
       coin_count: snap.coin_count || 0,
       errors: snap.errors || {},
-      fetched_at: hhmmss(),
+      fetched_at: snap.fetched_at || hhmmss(),
+      fetched_ts: snap.fetched_ts || 0,
     };
   }
 
@@ -1392,7 +1879,7 @@
     const out = {};
     const cmc = IDENTITY_CACHE.cmc;
     if (cmc && typeof cmc.forEach === "function") {
-      const order = ["upbit", "bithumb", "korbit", "coinone", "binance", "okx", "bitget", "gateio", "lbank", "bingx", "xt"];
+      const order = ["upbit", "bithumb", "korbit", "coinone", "gopax", "binance", "okx", "bitget", "gateio", "lbank", "bingx", "xt"];
       const votes = {};
       cmc.forEach((ids, key) => {
         const k = String(key);
@@ -1450,6 +1937,20 @@
       const d = j || {};
       asks = (d.asks || []).slice(0, DEPTH).map((x) => [toNum(x.price), toNum(x.qty)]);
       bids = (d.bids || []).slice(0, DEPTH).map((x) => [toNum(x.price), toNum(x.qty)]);
+    } else if (ex === "gopax") {
+      // 고팍스는 동시 연결 3개부터 429를 주므로 호출부에서 동시 2개로 제한하고, 여기서도 429만 한 번 더 시도한다.
+      let d = {};
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const res = await httpText("https://api.gopax.co.kr/trading-pairs/" + s + "-KRW/book", 4000);
+        if (res.status === 429 && attempt === 0) { await sleep(200); continue; }
+        if (res.status >= 400) throw new Error("HTTP " + res.status);
+        d = JSON.parse(res.text) || {};
+        break;
+      }
+      // 호가 배열 형식: [주문ID, 가격, 수량, 타임스탬프(ms)]
+      asks = (d.ask || []).filter((x) => Array.isArray(x) && x.length >= 3 && toNum(x[1]) > 0 && toNum(x[2]) > 0).map((x) => [toNum(x[1]), toNum(x[2])]);
+      bids = (d.bid || []).filter((x) => Array.isArray(x) && x.length >= 3 && toNum(x[1]) > 0 && toNum(x[2]) > 0).map((x) => [toNum(x[1]), toNum(x[2])]);
+      // 고팍스는 한쪽 호가만 있어도 그대로 반환한다(매수=asks, 매도=bids 방향별 계산).
     } else if (ex === "binance") {
       const j = await httpJson("https://data-api.binance.vision/api/v3/depth?symbol=" + s + "USDT&limit=50", 5000, true);
       const d = j || {};
@@ -1488,7 +1989,19 @@
     }
     asks.sort((a, b) => a[0] - b[0]);
     bids.sort((a, b) => b[0] - a[0]);
-    return { asks: asks, bids: bids };
+    return { asks: asks.slice(0, DEPTH), bids: bids.slice(0, DEPTH) };
+  }
+
+  // 고팍스 호가창 동시 호출 2개 제한 세마포어
+  let gopaxSemActive = 0;
+  const gopaxSemQueue = [];
+  function gopaxSemAcquire() {
+    if (gopaxSemActive < 2) { gopaxSemActive++; return Promise.resolve(); }
+    return new Promise((resolve) => gopaxSemQueue.push(resolve));
+  }
+  function gopaxSemRelease() {
+    const next = gopaxSemQueue.shift();
+    if (next) next(); else gopaxSemActive = Math.max(0, gopaxSemActive - 1);
   }
 
   const OB_CACHE = new Map(); // "ex|sym" -> {ts, data}
@@ -1499,10 +2012,18 @@
     const now = Date.now();
     const hit = OB_CACHE.get(key);
     if (hit && now - hit.ts < maxAgeMs) return Promise.resolve(hit.data);
-    return fetchOneOrderbook(ex, sym).then((data) => {
-      OB_CACHE.set(key, { ts: now, data: data });
+    const run = async () => {
+      let data;
+      if (ex === "gopax") {
+        await gopaxSemAcquire();
+        try { data = await fetchOneOrderbook(ex, sym); } finally { gopaxSemRelease(); }
+      } else {
+        data = await fetchOneOrderbook(ex, sym);
+      }
+      OB_CACHE.set(key, { ts: Date.now(), data: data });
       return data;
-    });
+    };
+    return run();
   }
 
   async function apiOrderbook(pathParams) {
@@ -1520,8 +2041,13 @@
     return { ok: true, sym: sym, buy_ex: buyEx, sell_ex: sellEx, buy: res.buy, sell: res.sell, errors: errors, fetched_at: hhmmss() };
   }
 
+  const BOOK_PRIORITY = {
+    gopax: 0, lbank: 1, gateio: 2, binance: 3, upbit: 4, xt: 5,
+    bithumb: 6, korbit: 7, bingx: 8, bitget: 9, coinone: 10, okx: 11,
+  };
+
   async function apiDepthBatch(body) {
-    const pairs = ((body && body.pairs) || []).slice(0, 24);
+    const pairs = ((body && body.pairs) || []).slice(0, 40);
     const needed = new Map();
     const validPairs = [];
     for (const p of pairs) {
@@ -1536,25 +2062,36 @@
     }
     const fetched = new Map();
     if (needed.size) {
-      const entries = Array.from(needed.entries());
-      await pmap(entries, 12, async (entry) => {
-        const k = entry[0];
+      const entries = Array.from(needed.entries()).sort((a, b) => {
+        const pa = Object.prototype.hasOwnProperty.call(BOOK_PRIORITY, a[1][0]) ? BOOK_PRIORITY[a[1][0]] : 99;
+        const pb = Object.prototype.hasOwnProperty.call(BOOK_PRIORITY, b[1][0]) ? BOOK_PRIORITY[b[1][0]] : 99;
+        if (pa !== pb) return pa - pb;
+        return a[1][1] < b[1][1] ? -1 : (a[1][1] > b[1][1] ? 1 : 0);
+      });
+      const deadline = Date.now() + 5000;
+      const results = await pmap(entries, 20, async (entry) => {
         const ex = entry[1][0];
         const sym = entry[1][1];
+        const rem = deadline - Date.now();
+        if (rem <= 0) return null;
         const p = fetchOneOrderbookCached(ex, sym);
         p.catch(() => {});
         let timer = null;
         try {
           const data = await Promise.race([
             p,
-            new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("timeout")), 4000); }),
+            new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("timeout")), rem); }),
           ]);
-          fetched.set(k, data);
+          return data;
         } catch (e) {
-          fetched.set(k, { asks: [], bids: [] });
+          return { asks: [], bids: [] };
         } finally {
           if (timer) clearTimeout(timer);
         }
+      });
+      entries.forEach((entry, i) => {
+        const r = results[i];
+        fetched.set(entry[0], (r && r.ok && r.value) ? r.value : { asks: [], bids: [] });
       });
     }
     const books = {};
@@ -1567,9 +2104,869 @@
     return { ok: true, books: books };
   }
 
-  // ---------- 30k+ records (sqlite -> localStorage) ----------
+  // ======================= 🌍 해외 전용(글로벌↔글로벌) 알트 아비트라지 =======================
+  // 기존 472종(국내 상장 공통 코인) 스냅샷과 분리된 별도 경로.
+  // 해외 5개 거래소(바이낸스·OKX·비트겟·게이트·엘뱅크)의 전체 USDT 현물 교집합(>=2곳) 중
+  // 국내 미상장(기존 스냅샷 외) 알트를 실제 오더북으로 검증해 돌려준다.
+  const GLOBAL_ONLY_EXCHANGES = ["binance", "okx", "bitget", "gateio", "lbank"];
+  const GLOBAL_ONLY_SCAN_TTL = 45;
+  const GLOBAL_ONLY_RESULT_TTL = 30;
+  const GLOBAL_ONLY_DEFAULT_TOP = 24;
+  const GLOBAL_ONLY_BOOK_BUDGET = 2.4;
+  const GLOBAL_ONLY_SCAN_BUDGET = 2.5;
+  const STOCK_TOKEN_NAME_RE = /tokeni[sz]ed|bstocks|xstock|\(reality\)|pre-?ipo/i;
+  const STOCK_TOKEN_TAGS = new Set(["stocks", "gstocks", "xstocks"]);
+
+  function isStockToken(sym, names, tags) {
+    for (const t of tags || []) if (STOCK_TOKEN_TAGS.has(String(t || "").trim().toLowerCase())) return true;
+    for (const n of names || []) { if (n && STOCK_TOKEN_NAME_RE.test(String(n))) return true; }
+    return false;
+  }
+
+  const GO_CHAIN_ALIAS = {
+    TONCOIN: "TON", CCHAIN: "AVAX", POLYGON: "POL", ADACARDANO: "ADA", ARBITRUMONE: "ARB",
+    BASE: "BASE", BASEMAINNET: "BASE", OPBNB: "OPBNB", LUNC: "TERRA", LUNCCLASSIC: "TERRA",
+    TERRACLASSIC: "TERRA", TERRA2: "TERRA", MGO: "MANGO", MANGO: "MANGO",
+  };
+  function goNormChain(raw) {
+    let s = String(raw || "").replace(/\([^)]*\)/g, " ").replace(/\[[^\]]*\]/g, " ").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    if (!s) return null;
+    if (Object.prototype.hasOwnProperty.call(GO_CHAIN_ALIAS, s)) return GO_CHAIN_ALIAS[s];
+    if (s === "ERC20") return "ETH";
+    if (s === "TRC20") return "TRX";
+    if (s === "BEP20") return "BSC";
+    return normChain(s);
+  }
+  function goPickFee(fees) {
+    const vals = [];
+    for (const x of fees) if (x !== null && x !== undefined && Number.isFinite(Number(x))) vals.push(Number(x));
+    return vals.length ? Math.min.apply(null, vals) : null;
+  }
+
+  async function goFetchBinance() {
+    const [rb, rv, rn] = await Promise.allSettled([
+      httpJson("https://data-api.binance.vision/api/v3/ticker/bookTicker", 6000, true),
+      httpSoftJson("https://data-api.binance.vision/api/v3/ticker/24hr", 6000),
+      httpSoftJson("https://www.binance.com/bapi/capital/v1/public/capital/getNetworkCoinAll", 6000),
+    ]);
+    if (rb.status === "rejected") throw rb.reason;
+    const vol_map = {};
+    const vJson = rv.status === "fulfilled" ? rv.value : null;
+    if (Array.isArray(vJson)) {
+      for (const x of vJson) {
+        const s = x.symbol || "";
+        if (s.endsWith("USDT")) { try { vol_map[s] = toNum(x.quoteVolume); } catch (e) {} }
+      }
+    }
+    const net_map = {};
+    const nJson = rn.status === "fulfilled" ? rn.value : null;
+    if (nJson && Array.isArray(nJson.data)) {
+      for (const c of nJson.data) {
+        const coin = String(c.coin || "").toUpperCase();
+        if (!coin) continue;
+        const chains = {};
+        let depAny = false, wdAny = false;
+        const fees = [];
+        for (const ch of c.networkList || []) {
+          const nc = goNormChain(ch.network || ch.networkDisplay);
+          if (!nc || nc === "FIATMONEY") continue;
+          let dep = Boolean(ch.depositEnable) && !Boolean(ch.depositHideEnable);
+          let wd = Boolean(ch.withdrawEnable) && !Boolean(ch.withdrawHideEnable);
+          let fee = null;
+          if (ch.withdrawFee !== null && ch.withdrawFee !== undefined && ch.withdrawFee !== "") {
+            const fv = Number(ch.withdrawFee);
+            if (Number.isFinite(fv)) fee = fv;
+          }
+          let contract = cleanContract(ch.contractAddress);
+          const prev = chains[nc];
+          if (prev) {
+            dep = dep || prev[0];
+            wd = wd || prev[1];
+            fee = goPickFee([prev[2], fee]);
+            contract = prev[3] || contract;
+          }
+          chains[nc] = [dep, wd, fee, contract];
+          depAny = depAny || dep;
+          wdAny = wdAny || wd;
+          if (wd && fee !== null) fees.push(fee);
+        }
+        if (Object.keys(chains).length) {
+          net_map[coin] = { dep: depAny, wd: wdAny, fee: goPickFee(fees), chains: chains, name: c.name || null };
+        }
+      }
+    }
+    const out = {};
+    for (const x of rb.value || []) {
+      const s = x.symbol || "";
+      if (!s.endsWith("USDT") || s.length <= 4) continue;
+      const sym = s.slice(0, -4).toUpperCase();
+      const ask = toNum(x.askPrice);
+      const bid = toNum(x.bidPrice);
+      if (!(ask > 0 && bid > 0)) continue;
+      const meta = net_map[sym];
+      let dep, wd, fee, chains, name, depKnown, wdKnown;
+      if (meta) { dep = meta.dep; wd = meta.wd; fee = meta.fee; chains = meta.chains; name = meta.name; depKnown = true; wdKnown = true; }
+      else { dep = null; wd = null; fee = null; chains = {}; name = null; depKnown = false; wdKnown = false; }
+      out[sym] = { ask: ask, bid: bid, vol: round2((vol_map[s] || 0) / 1e5), dep: dep, wd: wd, depKnown: depKnown, wdKnown: wdKnown, fee: fee, chains: chains, name: name };
+    }
+    return out;
+  }
+
+  async function goFetchOkx() {
+    const j = await httpJson("https://www.okx.com/api/v5/market/tickers?instType=SPOT", 6000, true);
+    const out = {};
+    for (const x of (j && j.data) || []) {
+      const inst = x.instId || "";
+      if (!inst.endsWith("-USDT") || inst.length <= 5) continue;
+      const sym = inst.slice(0, -5).toUpperCase();
+      const p = toNum(x.last);
+      const ask = toNum(firstTruthy(x.askPx, p, 0));
+      const bid = toNum(firstTruthy(x.bidPx, p, 0));
+      if (!(ask > 0 && bid > 0)) continue;
+      out[sym] = { ask: ask, bid: bid, vol: round2(toNum(x.volCcy24h) / 1e5), dep: null, wd: null, depKnown: false, wdKnown: false, fee: null, chains: {}, name: null };
+    }
+    return out;
+  }
+
+  async function goFetchBitget() {
+    const [rt, rs] = await Promise.allSettled([
+      httpJson("https://api.bitget.com/api/v2/spot/market/tickers", 6000, true),
+      httpSoftJson("https://api.bitget.com/api/v2/spot/public/coins", 6000),
+    ]);
+    if (rt.status === "rejected") throw rt.reason;
+    const status_map = {};
+    const sJson = rs.status === "fulfilled" ? rs.value : null;
+    if (sJson && Array.isArray(sJson.data)) {
+      for (const c of sJson.data) {
+        const sym = String(c.coin || "").toUpperCase();
+        if (!sym) continue;
+        const chains = {};
+        let depAny = false, wdAny = false;
+        const fees = [];
+        for (const ch of c.chains || []) {
+          const nc = goNormChain(ch.chain);
+          if (!nc) continue;
+          let dep = isTrueStr(ch.rechargeable);
+          let wd = isTrueStr(ch.withdrawable);
+          let fee = null;
+          if (ch.withdrawFee !== null && ch.withdrawFee !== undefined && ch.withdrawFee !== "") {
+            const fv = Number(ch.withdrawFee);
+            if (Number.isFinite(fv)) fee = fv;
+          }
+          let contract = cleanContract(ch.contractAddress);
+          const prev = chains[nc];
+          if (prev) {
+            dep = dep || prev[0];
+            wd = wd || prev[1];
+            fee = goPickFee([prev[2], fee]);
+            contract = prev[3] || contract;
+          }
+          chains[nc] = [dep, wd, fee, contract];
+          depAny = depAny || dep;
+          wdAny = wdAny || wd;
+          if (wd && fee !== null) fees.push(fee);
+        }
+        if (Object.keys(chains).length) {
+          status_map[sym] = { dep: depAny, wd: wdAny, fee: goPickFee(fees), chains: chains, name: null };
+        }
+      }
+    }
+    const out = {};
+    for (const x of (rt.value && rt.value.data) || []) {
+      const s = x.symbol || "";
+      if (!s.endsWith("USDT") || s.length <= 4) continue;
+      const sym = s.slice(0, -4).toUpperCase();
+      const p = toNum(x.lastPr);
+      const ask = toNum(firstTruthy(x.askPr, p, 0));
+      const bid = toNum(firstTruthy(x.bidPr, p, 0));
+      if (!(ask > 0 && bid > 0)) continue;
+      const meta = status_map[sym];
+      let dep, wd, fee, chains, depKnown, wdKnown;
+      if (meta) { dep = meta.dep; wd = meta.wd; fee = meta.fee; chains = meta.chains; depKnown = true; wdKnown = true; }
+      else { dep = null; wd = null; fee = null; chains = {}; depKnown = false; wdKnown = false; }
+      out[sym] = { ask: ask, bid: bid, vol: round2(toNum(x.usdtVolume) / 1e5), dep: dep, wd: wd, depKnown: depKnown, wdKnown: wdKnown, fee: fee, chains: chains, name: null };
+    }
+    return out;
+  }
+
+  async function goFetchGateio() {
+    const [rt, rs] = await Promise.allSettled([
+      httpJson("https://api.gateio.ws/api/v4/spot/tickers", 6000, true),
+      httpSoftJson("https://api.gateio.ws/api/v4/spot/currencies", 6000),
+    ]);
+    if (rt.status === "rejected") throw rt.reason;
+    const status_map = {};
+    const sJson = rs.status === "fulfilled" ? rs.value : null;
+    if (Array.isArray(sJson)) {
+      for (const c of sJson) {
+        const sym = String(c.currency || "").toUpperCase();
+        if (!sym) continue;
+        const delisted = Boolean(c.delisted || c.trade_disabled);
+        const chains = {};
+        let depAny = false, wdAny = false;
+        for (const ch of c.chains || []) {
+          const nc = goNormChain(ch.name);
+          if (!nc) continue;
+          let dep = !delisted && !Boolean(ch.deposit_disabled);
+          let wd = !delisted && !Boolean(ch.withdraw_disabled);
+          let contract = cleanContract(ch.addr);
+          const prev = chains[nc];
+          if (prev) {
+            dep = dep || prev[0];
+            wd = wd || prev[1];
+            contract = prev[3] || contract;
+          }
+          chains[nc] = [dep, wd, null, contract];
+          depAny = depAny || dep;
+          wdAny = wdAny || wd;
+        }
+        const hasFlags = (c.deposit_disabled !== null && c.deposit_disabled !== undefined) || (c.withdraw_disabled !== null && c.withdraw_disabled !== undefined);
+        if (!Object.keys(chains).length && hasFlags) {
+          depAny = !delisted && !Boolean(c.deposit_disabled);
+          wdAny = !delisted && !Boolean(c.withdraw_disabled);
+        }
+        const cats = (c.category || []).filter((t) => t).map((t) => String(t).trim().toLowerCase());
+        if (Object.keys(chains).length || hasFlags || cats.length) {
+          status_map[sym] = { dep: Boolean(depAny), wd: Boolean(wdAny), fee: null, chains: chains, name: c.name || null, tags: cats };
+        }
+      }
+    }
+    const out = {};
+    for (const x of rt.value || []) {
+      const cp = x.currency_pair || "";
+      if (!cp.endsWith("_USDT") || cp.length <= 5) continue;
+      const sym = cp.slice(0, -5).toUpperCase();
+      const p = toNum(x.last);
+      const ask = toNum(firstTruthy(x.lowest_ask, p, 0));
+      const bid = toNum(firstTruthy(x.highest_bid, p, 0));
+      if (!(ask > 0 && bid > 0)) continue;
+      const meta = status_map[sym];
+      let dep, wd, chains, name, tags, depKnown, wdKnown;
+      if (meta) { dep = meta.dep; wd = meta.wd; chains = meta.chains; name = meta.name; tags = meta.tags || []; depKnown = true; wdKnown = true; }
+      else { dep = null; wd = null; chains = {}; name = null; tags = []; depKnown = false; wdKnown = false; }
+      out[sym] = { ask: ask, bid: bid, vol: round2(toNum(x.quote_volume) / 1e5), dep: dep, wd: wd, depKnown: depKnown, wdKnown: wdKnown, fee: null, chains: chains, name: name, tags: tags };
+    }
+    return out;
+  }
+
+  async function goFetchLbank() {
+    const ts = Date.now();
+    const [rt, rs] = await Promise.allSettled([
+      httpJson("https://api.lbkex.com/v2/ticker/24hr.do?symbol=all&_=" + ts, 7000, true),
+      httpSoftJson("https://api.lbkex.com/v2/withdrawConfigs.do?_=" + ts, 7000),
+    ]);
+    if (rt.status === "rejected") throw rt.reason;
+    const status_map = {};
+    const sJson = rs.status === "fulfilled" ? rs.value : null;
+    if (sJson && Array.isArray(sJson.data)) {
+      for (const item of sJson.data || []) {
+        const sym = String(item.assetCode || "").toUpperCase();
+        if (!sym) continue;
+        if (!status_map[sym]) status_map[sym] = { chains: {}, has_entry: true };
+        const ent = status_map[sym];
+        const nc = goNormChain(item.chain);
+        if (!nc) continue;
+        let wd = Boolean(item.canWithDraw);
+        let fee = null;
+        if (item.fee !== null && item.fee !== undefined && item.fee !== "") {
+          const fv = Number(item.fee);
+          if (Number.isFinite(fv)) fee = fv;
+        }
+        const prev = ent.chains[nc];
+        if (prev) {
+          wd = wd || prev[0];
+          fee = goPickFee([prev[1], fee]);
+        }
+        ent.chains[nc] = [wd, fee];
+      }
+    }
+    const out = {};
+    for (const x of (rt.value && rt.value.data) || []) {
+      const s = x.symbol || "";
+      if (!s.endsWith("_usdt") || s.length <= 5) continue;
+      const sym = s.slice(0, -5).toUpperCase();
+      const tk = x.ticker || {};
+      const p = toNum(tk.latest);
+      const v = toNum(tk.turnover);
+      if (p <= 0) continue;
+      const meta = status_map[sym];
+      let chains, dep, wd, fee, depKnown, wdKnown;
+      if (meta && meta.has_entry) {
+        chains = {};
+        let wdAny = false;
+        const fees = [];
+        for (const [nc, arr] of Object.entries(meta.chains)) {
+          const w = arr[0], f = arr[1];
+          chains[nc] = [null, w, f, null];
+          wdAny = wdAny || w;
+          if (w && f !== null) fees.push(f);
+        }
+        dep = null; wd = wdAny; depKnown = false; wdKnown = true;
+        fee = goPickFee(fees);
+      } else {
+        chains = {}; dep = null; wd = null; fee = null; depKnown = false; wdKnown = false;
+      }
+      out[sym] = { ask: p, bid: p, vol: round2(v / 1e5), dep: dep, wd: wd, depKnown: depKnown, wdKnown: wdKnown, fee: fee, chains: chains, name: null };
+    }
+    return out;
+  }
+
+  async function goFetchAllMarkets() {
+    const fns = { binance: goFetchBinance, okx: goFetchOkx, bitget: goFetchBitget, gateio: goFetchGateio, lbank: goFetchLbank };
+    const keys = Object.keys(fns);
+    const out = {};
+    const errors = {};
+    // 전체 대기 시간 제한: 느린 거래소 하나가 요청 전체를 끌지 않게 2.5초 마감(끝난 거래소는 그대로 사용)
+    await new Promise((resolve) => {
+      let done = 0, finished = false;
+      const finish = () => { if (!finished) { finished = true; resolve(); } };
+      const timer = setTimeout(finish, GLOBAL_ONLY_SCAN_BUDGET * 1000);
+      keys.forEach((k) => {
+        Promise.resolve().then(() => fns[k]()).then(
+          (v) => { out[k] = v || {}; },
+          (e) => { out[k] = {}; errors[k] = errMsg(e).slice(0, 140); }
+        ).then(() => {
+          done++;
+          if (done === keys.length) { clearTimeout(timer); finish(); }
+        });
+      });
+    });
+    for (const k of keys) {
+      if (!Object.prototype.hasOwnProperty.call(out, k)) { out[k] = {}; errors[k] = "timeout"; }
+    }
+    return [out, errors];
+  }
+
+  let goScanCache = null; // {ts(ms), data}
+  let goResultCache = null; // {ts(ms), sig, payload}
+
+  async function goBuildScan() {
+    const t0 = Date.now();
+    const res = await goFetchAllMarkets();
+    const mkts = res[0], errors = res[1];
+    const counts = {};
+    for (const exk of GLOBAL_ONLY_EXCHANGES) {
+      for (const [sym, m] of Object.entries(mkts[exk] || {})) {
+        if (toNum(m.ask) > 0 && toNum(m.bid) > 0) counts[sym] = (counts[sym] || 0) + 1;
+      }
+    }
+    const common = new Set(Object.keys(counts).filter((s) => counts[s] >= 2));
+    const slim = {};
+    for (const exk of GLOBAL_ONLY_EXCHANGES) {
+      slim[exk] = {};
+      for (const [sym, m] of Object.entries(mkts[exk] || {})) if (common.has(sym)) slim[exk][sym] = m;
+    }
+    const payload = {
+      v: 2,
+      ts: Date.now() / 1000,
+      fetched_at: hhmmss(),
+      markets: slim,
+      counts: {},
+      common_count: common.size,
+      errors: errors,
+      elapsed_ms: Date.now() - t0,
+    };
+    for (const exk of GLOBAL_ONLY_EXCHANGES) payload.counts[exk] = Object.keys(mkts[exk] || {}).length;
+    const anyVal = GLOBAL_ONLY_EXCHANGES.some((k) => Object.keys(slim[k] || {}).length > 0);
+    if (anyVal && Object.keys(errors).length === 0) goScanCache = { ts: Date.now(), data: payload };
+    return payload;
+  }
+
+  async function goGetScan(force) {
+    const now = Date.now();
+    if (!force && goScanCache && goScanCache.data && goScanCache.data.v === 2 && (now - goScanCache.ts) < GLOBAL_ONLY_SCAN_TTL * 1000) {
+      const mk = goScanCache.data.markets || {};
+      if (Object.values(mk).some((d) => Object.keys(d || {}).length > 0)) return [goScanCache.data, true];
+    }
+    return [await goBuildScan(), false];
+  }
+
+  function goLoadIdentitiesFast() {
+    if (IDENTITY_CACHE.contracts && IDENTITY_CACHE.names && IDENTITY_CACHE.cmc && IDENTITY_CACHE.chains) {
+      return [IDENTITY_CACHE.contracts, IDENTITY_CACHE.names, IDENTITY_CACHE.cmc, IDENTITY_CACHE.chains];
+    }
+    return [new Map(), new Map(), new Map(), new Map()];
+  }
+
+  function goHint(sym, buyM, sellM) {
+    if (Object.prototype.hasOwnProperty.call(NETWORK_HINTS, sym)) return NETWORK_HINTS[sym].slice();
+    const chainNames = [];
+    for (const src of [buyM.chains || {}, sellM.chains || {}]) for (const k of Object.keys(src)) chainNames.push(k);
+    const upper = chainNames.filter((c) => c).map((c) => String(c).toUpperCase().replace(/[^A-Z0-9]/g, ""));
+    for (const [keys, val] of CHAIN_SPEED_RULES) {
+      for (const uc of upper) {
+        if (keys.some((k) => uc.includes(k))) return val.slice();
+      }
+    }
+    if (upper.length) return [upper[0], "~1~3분", 500];
+    return [sym + " 네트워크", "~1~3분", 500];
+  }
+
+  function goNameConflict(sym, n1Raw, n2Raw) {
+    if (!n1Raw || !n2Raw) return false;
+    const sl = String(sym).toLowerCase().replace(/[^a-z0-9]/g, "");
+    const n1 = normTokName(n1Raw);
+    const n2 = normTokName(n2Raw);
+    if (!n1 || !n2) return false;
+    if (n1 === sl || n2 === sl) return false;
+    const aliases = KNOWN_ALIASES[sym];
+    if (aliases && aliases.has(n1) && aliases.has(n2)) return false;
+    if (n1.includes(n2) || n2.includes(n1)) return false;
+    const w1 = normTokWords(n1Raw), w2 = normTokWords(n2Raw);
+    if (setsIntersect(w1, w2)) return false;
+    return true;
+  }
+
+  function goCheckIdentity(it, scan, contracts, names, cmc, idChains) {
+    const sym = it.sym;
+    const buyEx = it.buy_ex, sellEx = it.sell_ex;
+    const bm = ((scan.markets || {})[buyEx] || {})[sym] || {};
+    const sm = ((scan.markets || {})[sellEx] || {})[sym] || {};
+
+    const side = (exk, m) => {
+      const chains = {};
+      for (const [nc, arr] of Object.entries(m.chains || {})) {
+        try {
+          const dep = arr[0] === null || arr[0] === undefined ? null : Boolean(arr[0]);
+          const wd = arr[1] === null || arr[1] === undefined ? null : Boolean(arr[1]);
+          const caddr = arr.length > 3 ? arr[3] : null;
+          chains[nc] = { dep: dep, wd: wd, contract: caddr };
+        } catch (e) { continue; }
+      }
+      const idc = idChains.get(exk + "|" + sym);
+      if (idc) {
+        for (const nc of idc.wd || []) if (!chains[nc]) chains[nc] = { dep: false, wd: true, contract: null };
+        for (const nc of idc.dep || []) if (!chains[nc]) chains[nc] = { dep: true, wd: false, contract: null };
+      }
+      const cs = new Set();
+      for (const ent of Object.values(chains)) if (ent.contract) cs.add(ent.contract);
+      for (const c of contracts.get(exk + "|" + sym) || []) if (c) cs.add(c);
+      return [chains, cs];
+    };
+
+    const bs = side(buyEx, bm), ss = side(sellEx, sm);
+    const bChains = bs[0], bContracts = bs[1], sChains = ss[0], sContracts = ss[1];
+
+    const c1 = new Set(cmc.get(buyEx + "|" + sym) || []);
+    const c2 = new Set(cmc.get(sellEx + "|" + sym) || []);
+    const cmcMatch = setsIntersect(c1, c2);
+    const cmcConflict = Boolean(c1.size && c2.size && !cmcMatch);
+    const contractMatch = setsIntersect(bContracts, sContracts);
+    const contractConflict = Boolean(bContracts.size && sContracts.size && !contractMatch);
+
+    const n1 = names.get(buyEx + "|" + sym) || bm.name;
+    const n2 = names.get(sellEx + "|" + sym) || sm.name;
+    const nameMatch = Boolean(n1 && n2 && !goNameConflict(sym, n1, n2));
+    const nameConflict = goNameConflict(sym, n1, n2);
+
+    let evidence = "";
+    if (cmcMatch) evidence = "CMC ID 일치";
+    else if (contractMatch) evidence = "컨트랙트 일치";
+    else if (nameMatch) evidence = "토큰명 일치";
+
+    if (cmcConflict) return { ok: false, kind: "identity", reason: "동명이인(CMC ID 불일치)" };
+    if (contractConflict) return { ok: false, kind: "identity", reason: "컨트랙트 불일치(다른 토큰)" };
+    if (nameConflict && !(cmcMatch || contractMatch)) return { ok: false, kind: "identity", reason: "토큰 이름 불일치(동명이인)" };
+
+    const buyWdKnown = Boolean(bm.wdKnown);
+    const sellDepKnown = Boolean(sm.depKnown);
+    const buyWd = new Set();
+    for (const [nc, ent] of Object.entries(bChains)) if (buyWdKnown ? ent.wd === true : true) buyWd.add(nc);
+    const sellDep = new Set();
+    for (const [nc, ent] of Object.entries(sChains)) if (sellDepKnown ? ent.dep === true : true) sellDep.add(nc);
+
+    if (buyWdKnown && sellDepKnown) {
+      if (buyWd.size && sellDep.size) {
+        const common = Array.from(buyWd).filter((x) => sellDep.has(x)).sort();
+        if (!common.length) return { ok: false, kind: "network", reason: "공통 입출금 네트워크 없음" };
+        return { ok: true, kind: null, reason: "", net_status: "confirmed", common_nets: common, network_warn: "", identity_evidence: evidence };
+      }
+      return { ok: true, kind: null, reason: "", net_status: "unconfirmed", common_nets: [], network_warn: "네트워크·컨트랙트 미확인", identity_evidence: evidence };
+    }
+    const common = (buyWd.size && sellDep.size) ? Array.from(buyWd).filter((x) => sellDep.has(x)).sort() : [];
+    const unknown = [];
+    if (!buyWdKnown) unknown.push(EXCHANGES[buyEx].name + " 출금");
+    if (!sellDepKnown) unknown.push(EXCHANGES[sellEx].name + " 입금");
+    let warn;
+    if (common.length) warn = "네트워크 " + common.slice(0, 2).join("/") + "는 겹치나 " + unknown.join("·") + " 가능 상태 미확인";
+    else warn = "네트워크·컨트랙트 미확인";
+    return { ok: true, kind: null, reason: "", net_status: "unconfirmed", common_nets: common, network_warn: warn, identity_evidence: evidence };
+  }
+
+  function goMatchDepth(it, buyBook, sellBook, amount, usdtAsk, usdtBid) {
+    const buyEx = it.buy_ex, sellEx = it.sell_ex;
+    const feeBuy = toNum(EXCHANGES[buyEx].fee_pct || 0.10) / 100.0;
+    const feeSell = toNum(EXCHANGES[sellEx].fee_pct || 0.10) / 100.0;
+    const asks = [];
+    for (const row of (buyBook.asks || []).slice(0, 30)) {
+      const p = toNum(row[0]), q = toNum(row[1]);
+      const pk = p * usdtAsk;
+      if (pk > 0 && q > 0) asks.push([pk, q, p]);
+    }
+    const bids = [];
+    for (const row of (sellBook.bids || []).slice(0, 30)) {
+      const p = toNum(row[0]), q = toNum(row[1]);
+      const pk = p * usdtBid;
+      if (pk > 0 && q > 0) bids.push([pk, q, p]);
+    }
+    if (!asks.length || !bids.length) return null;
+    asks.sort((a, b) => a[0] - b[0]);
+    bids.sort((a, b) => b[0] - a[0]);
+    let i = 0, j = 0;
+    let remA = asks[0][1];
+    let remB = bids[0][1];
+    let remBudget = Math.max(0, toNum(amount));
+    let totalQty = 0, totalBuy = 0, totalSell = 0, totalFee = 0;
+    let totalBuyUsdt = 0, totalSellUsdt = 0, totalFeeUsdt = 0;
+    let maxAi = -1, maxBi = -1;
+    while (i < asks.length && j < bids.length && remBudget > 1) {
+      const askK = asks[i][0], bidK = bids[j][0];
+      const askU = asks[i][2], bidU = bids[j][2];
+      const effBuy = askK * (1 + feeBuy);
+      const effSell = bidK * (1 - feeSell);
+      if (effSell <= effBuy) break;
+      const dq = Math.min(remA, remB, remBudget / askK);
+      if (dq <= 1e-12) break;
+      totalQty += dq;
+      totalBuy += dq * askK;
+      totalSell += dq * bidK;
+      totalFee += dq * (askK * feeBuy + bidK * feeSell);
+      totalBuyUsdt += dq * askU;
+      totalSellUsdt += dq * bidU;
+      totalFeeUsdt += dq * (askU * feeBuy + bidU * feeSell);
+      maxAi = i; maxBi = j;
+      remA -= dq;
+      remB -= dq;
+      remBudget -= dq * askK;
+      if (remA <= 1e-12) { i++; remA = i < asks.length ? asks[i][1] : 0; }
+      if (remB <= 1e-12) { j++; remB = j < bids.length ? bids[j][1] : 0; }
+    }
+    if (totalQty <= 0 || maxAi < 0 || maxBi < 0) return null;
+    const wdFeeCoin = it.wd_fee_coin;
+    let fixedWd, fixedWdUsdt;
+    if (wdFeeCoin !== null && wdFeeCoin !== undefined) {
+      fixedWd = Math.round(toNum(wdFeeCoin) * asks[0][0]);
+      fixedWdUsdt = toNum(wdFeeCoin) * asks[0][2];
+    } else {
+      const hint = it.hint || [];
+      fixedWd = Math.round(hint.length > 2 ? toNum(hint[2]) : 500);
+      fixedWdUsdt = usdtAsk > 0 ? (fixedWd / usdtAsk) : 0;
+    }
+    const netProfit = Math.round(totalSell - totalBuy - totalFee - fixedWd);
+    if (netProfit <= 0) return null;
+    const netProfitUsdt = totalSellUsdt - totalBuyUsdt - totalFeeUsdt - fixedWdUsdt;
+    const netRoi = totalBuy > 0 ? (netProfit / totalBuy) * 100.0 : 0;
+    return {
+      noBook: false,
+      totalQty: totalQty,
+      totalBuyKrw: totalBuy,
+      totalSellKrw: totalSell,
+      fixedWdKrw: fixedWd,
+      netProfitKrw: netProfit,
+      netRoiPct: netRoi,
+      isFullCap: totalBuy >= amount * 0.995,
+      maxMatchedAskIdx: maxAi,
+      maxMatchedBidIdx: maxBi,
+      ticksBuy: maxAi + 1,
+      ticksSell: maxBi + 1,
+      maxBuyRaw: asks[maxAi][2],
+      maxBuyKrw: asks[maxAi][0],
+      minSellRaw: bids[maxBi][2],
+      minSellKrw: bids[maxBi][0],
+      totalBuyUsdt: round8(totalBuyUsdt),
+      totalSellUsdt: round8(totalSellUsdt),
+      feeUsdt: round8(totalFeeUsdt),
+      fixedWdUsdt: round8(fixedWdUsdt),
+      netProfitUsdt: round8(netProfitUsdt),
+    };
+  }
+
+  function round8(x) { return Math.round(x * 1e8) / 1e8; }
+
+  async function goBuildResult(scan, amount, outlierPct, topN, usdtAsk, usdtBid) {
+    const t0 = Date.now();
+    const markets = scan.markets || {};
+    const exs = GLOBAL_ONLY_EXCHANGES;
+    const snap = readRawSnapshot();
+    const krSyms = new Set();
+    if (snap) {
+      for (const d of Object.values(snap.markets || {})) {
+        if (d && typeof d === "object") for (const k of Object.keys(d)) krSyms.add(k);
+      }
+    }
+    const allSyms = new Set();
+    for (const exk of exs) for (const k of Object.keys(markets[exk] || {})) allSyms.add(k);
+
+    const ids = goLoadIdentitiesFast();
+    const contracts = ids[0], names = ids[1], cmc = ids[2], idChains = ids[3];
+
+    let krExcluded = 0;
+    let globalOnlySyms = 0;
+    let stockExcluded = 0;
+    const stockExcludedSyms = [];
+    let prefilterPairs = 0;
+    let outlierExcluded = 0;
+    let statusExcluded = 0;
+    const itemsEst = [];
+    for (const sym of allSyms) {
+      if (krSyms.has(sym)) { krExcluded++; continue; }
+      const rows = {};
+      for (const exk of exs) if (markets[exk] && markets[exk][sym]) rows[exk] = markets[exk][sym];
+      const rowKeys = Object.keys(rows);
+      if (rowKeys.length < 2) continue;
+      const symNames = [];
+      const symTags = [];
+      for (const exk of rowKeys) {
+        const m = rows[exk];
+        if (m.name) symNames.push(m.name);
+        const idnName = names.get(exk + "|" + sym);
+        if (idnName) symNames.push(idnName);
+        if (m.tags) for (const tg of m.tags) symTags.push(tg);
+      }
+      if (isStockToken(sym, symNames, symTags)) {
+        stockExcluded++;
+        stockExcludedSyms.push(sym);
+        continue;
+      }
+      globalOnlySyms++;
+      for (const buyEx of rowKeys) {
+        const bm = rows[buyEx];
+        for (const sellEx of rowKeys) {
+          if (buyEx === sellEx) continue;
+          const sm = rows[sellEx];
+          const ask = toNum(bm.ask);
+          const bid = toNum(sm.bid);
+          if (ask <= 0 || bid <= 0) continue;
+          if (bm.wdKnown && bm.wd === false) { statusExcluded++; continue; }
+          if (sm.depKnown && sm.dep === false) { statusExcluded++; continue; }
+          const buyKrw = ask * usdtAsk;
+          const sellKrw = bid * usdtBid;
+          if (sellKrw <= buyKrw) continue;
+          const gross = ((sellKrw - buyKrw) / buyKrw) * 100.0;
+          if (outlierPct && outlierPct > 0 && gross >= outlierPct) { outlierExcluded++; continue; }
+          const hint = goHint(sym, bm, sm);
+          const feeCoin = bm.fee;
+          let wdKrw, wdSrc;
+          if (feeCoin !== null && feeCoin !== undefined) {
+            wdKrw = Math.round(toNum(feeCoin) * buyKrw);
+            wdSrc = "api";
+          } else {
+            wdKrw = hint.length > 2 ? toNum(hint[2]) : 500;
+            wdSrc = "estimate";
+          }
+          const wdPct = amount > 0 ? (wdKrw / amount) * 100.0 : 0;
+          const buyFee = toNum(EXCHANGES[buyEx].fee_pct || 0.10);
+          const sellFee = toNum(EXCHANGES[sellEx].fee_pct || 0.10);
+          const netPct = gross - buyFee - sellFee - wdPct;
+          if (netPct <= 0.005) continue;
+          const netKrw = Math.round((amount * netPct) / 100.0);
+          if (netKrw <= 0) continue;
+          prefilterPairs++;
+          itemsEst.push({
+            sym: sym, buy_ex: buyEx, sell_ex: sellEx,
+            buy_ask: ask, sell_bid: bid,
+            buy_krw: buyKrw, sell_krw: sellKrw,
+            buy_vol: toNum(bm.vol), sell_vol: toNum(sm.vol),
+            min_vol: Math.min(toNum(bm.vol), toNum(sm.vol)),
+            gross_pct: gross, net_pct_est: netPct,
+            est_net_krw: netKrw,
+            buy_fee_pct: buyFee, sell_fee_pct: sellFee,
+            wd_fee_coin: (feeCoin !== null && feeCoin !== undefined) ? toNum(feeCoin) : null,
+            wd_fee_krw: wdKrw, wd_fee_source: wdSrc,
+            hint: hint,
+            buy_dep: bm.dep, buy_dep_known: Boolean(bm.depKnown),
+            buy_wd: bm.wd, buy_wd_known: Boolean(bm.wdKnown),
+            sell_dep: sm.dep, sell_dep_known: Boolean(sm.depKnown),
+            sell_wd: sm.wd, sell_wd_known: Boolean(sm.wdKnown),
+          });
+        }
+      }
+    }
+
+    itemsEst.sort((a, b) => (b.est_net_krw - a.est_net_krw) || (b.net_pct_est - a.net_pct_est));
+    const cap = Math.max(1, Math.min(30, Math.trunc(topN)));
+    const top = [];
+    const pairCnt = {};
+    const symCnt = {};
+    for (const it of itemsEst) {
+      const pk = it.buy_ex + "|" + it.sell_ex;
+      if ((pairCnt[pk] || 0) >= 3 || (symCnt[it.sym] || 0) >= 2) continue;
+      top.push(it);
+      pairCnt[pk] = (pairCnt[pk] || 0) + 1;
+      symCnt[it.sym] = (symCnt[it.sym] || 0) + 1;
+      if (top.length >= cap) break;
+    }
+    if (top.length < cap) {
+      const picked = new Set(top);
+      for (const it of itemsEst) {
+        if (picked.has(it)) continue;
+        top.push(it);
+        if (top.length >= cap) break;
+      }
+    }
+
+    let identityBlocked = 0, networkBlocked = 0;
+    const blockedReasons = {};
+    const checked = [];
+    for (const it of top) {
+      const chk = goCheckIdentity(it, scan, contracts, names, cmc, idChains);
+      if (!chk.ok) {
+        if (chk.kind === "identity") identityBlocked++; else networkBlocked++;
+        const rsn = chk.reason || "blocked";
+        blockedReasons[rsn] = (blockedReasons[rsn] || 0) + 1;
+        continue;
+      }
+      it.net_status = chk.net_status || "unconfirmed";
+      it.common_nets = chk.common_nets || [];
+      it.network_warn = chk.network_warn || "";
+      it.identity_evidence = chk.identity_evidence || "";
+      checked.push(it);
+    }
+
+    const needed = new Map();
+    for (const it of checked) {
+      needed.set(it.buy_ex + "|" + it.sym, [it.buy_ex, it.sym]);
+      needed.set(it.sell_ex + "|" + it.sym, [it.sell_ex, it.sym]);
+    }
+    const books = new Map();
+    if (needed.size) {
+      const entries = Array.from(needed.entries()).sort((a, b) => {
+        const pa = Object.prototype.hasOwnProperty.call(BOOK_PRIORITY, a[1][0]) ? BOOK_PRIORITY[a[1][0]] : 99;
+        const pb = Object.prototype.hasOwnProperty.call(BOOK_PRIORITY, b[1][0]) ? BOOK_PRIORITY[b[1][0]] : 99;
+        if (pa !== pb) return pa - pb;
+        return a[1][1] < b[1][1] ? -1 : (a[1][1] > b[1][1] ? 1 : 0);
+      });
+      const deadline = Date.now() + GLOBAL_ONLY_BOOK_BUDGET * 1000;
+      const results = await pmap(entries, 20, async (entry) => {
+        const rem = deadline - Date.now();
+        if (rem <= 0) return null;
+        const p = fetchOneOrderbook(entry[1][0], entry[1][1]);
+        p.catch(() => {});
+        let timer = null;
+        try {
+          const data = await Promise.race([p, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("timeout")), rem); })]);
+          return data;
+        } catch (e) {
+          return { asks: [], bids: [] };
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      });
+      entries.forEach((entry, i) => {
+        const r = results[i];
+        books.set(entry[0], (r && r.ok && r.value) ? r.value : { asks: [], bids: [] });
+      });
+    }
+
+    const outItems = [];
+    for (const it0 of checked) {
+      const it = Object.assign({}, it0);
+      const bb = books.get(it.buy_ex + "|" + it.sym) || {};
+      const sb = books.get(it.sell_ex + "|" + it.sym) || {};
+      if (!(bb.asks && bb.asks.length) || !(sb.bids && sb.bids.length)) continue;
+      const m = goMatchDepth(it, bb, sb, amount, usdtAsk, usdtBid);
+      if (!m) continue;
+      it.wd_fee_krw = m.fixedWdKrw;
+      it.matched = m;
+      it.wd_fee_usdt = m.fixedWdUsdt;
+      it.buy_usdt = it.buy_ask;
+      it.sell_usdt = it.sell_bid;
+      it.buy_price_usdt = m.maxBuyRaw;
+      it.sell_price_usdt = m.minSellRaw;
+      it.net_profit_usdt = m.netProfitUsdt;
+      it.buy_amount_usdt = m.totalBuyUsdt;
+      it.sell_amount_usdt = m.totalSellUsdt;
+      it.fee_usdt = m.feeUsdt;
+      it.buy_krw = Math.round(it.buy_krw * 1e4) / 1e4;
+      it.sell_krw = Math.round(it.sell_krw * 1e4) / 1e4;
+      it.gross_pct = Math.round(it.gross_pct * 1e4) / 1e4;
+      it.net_pct_est = Math.round(it.net_pct_est * 1e4) / 1e4;
+      outItems.push(it);
+    }
+    outItems.sort((a, b) => (b.matched.netProfitKrw - a.matched.netProfitKrw) || (b.matched.netRoiPct - a.matched.netRoiPct));
+
+    const stats = {
+      exchanges: scan.counts || {},
+      common_count: scan.common_count || 0,
+      kr_syms_excluded: krExcluded,
+      global_only_syms: globalOnlySyms,
+      stock_excluded: stockExcluded,
+      stock_excluded_syms: stockExcludedSyms.sort(),
+      prefilter_pairs: prefilterPairs,
+      outlier_excluded: outlierExcluded,
+      status_excluded: statusExcluded,
+      top_checked: top.length,
+      identity_blocked: identityBlocked,
+      network_blocked: networkBlocked,
+      blocked_reasons: blockedReasons,
+      identity_passed: checked.length,
+      books_requested: needed.size,
+      books_fetched: Array.from(books.values()).filter((b) => (b.asks && b.asks.length) || (b.bids && b.bids.length)).length,
+      positive_count: outItems.length,
+      elapsed_ms: Date.now() - t0,
+      errors: scan.errors || {},
+    };
+    return [outItems, stats];
+  }
+
+  async function apiGlobalOnlyArbs(params) {
+    const tStart = Date.now();
+    let amount = toNum(params.get("amount_krw") || 1000000) || 1000000;
+    amount = Math.max(100000, Math.min(amount, 1e11));
+    let outlier = params.get("outlier") !== null && params.get("outlier") !== undefined && params.get("outlier") !== "" ? Number(params.get("outlier")) : 15;
+    if (!Number.isFinite(outlier)) outlier = 15;
+    if (outlier <= 0 || outlier > 30) outlier = 30;
+    let topN = parseInt(params.get("top") || GLOBAL_ONLY_DEFAULT_TOP, 10);
+    if (!Number.isFinite(topN)) topN = GLOBAL_ONLY_DEFAULT_TOP;
+    topN = Math.max(10, Math.min(30, topN));
+
+    const snap = readRawSnapshot();
+    let upRow = null;
+    let fx = 0;
+    if (snap) {
+      upRow = ((snap.markets || {}).upbit || {}).USDT || null;
+      fx = toNum(snap.fx || 0);
+    }
+    const upAsk = (upRow && upRow.length > 1 && upRow[0]) ? toNum(upRow[0]) : 0;
+    const upBid = (upRow && upRow.length > 1 && upRow[1]) ? toNum(upRow[1]) : 0;
+    let usdtAsk = params.get("usdt_ask") ? toNum(params.get("usdt_ask")) : (upAsk || fx || 1340.0);
+    let usdtBid = params.get("usdt_bid") ? toNum(params.get("usdt_bid")) : (upBid || fx || 1340.0);
+    if (!(usdtAsk > 0)) usdtAsk = 1340.0;
+    if (!(usdtBid > 0)) usdtBid = usdtAsk;
+
+    const sig = Math.round(amount) + "|" + outlier + "|" + topN + "|" + usdtAsk.toFixed(2) + "|" + usdtBid.toFixed(2);
+    if (goResultCache && goResultCache.sig === sig && (Date.now() - goResultCache.ts) < GLOBAL_ONLY_RESULT_TTL * 1000) {
+      return { ok: true, cached: true, server_ms: Date.now() - tStart, __payload: goResultCache.payload };
+    }
+
+    const scanRes = await goGetScan(false);
+    const scan = scanRes[0], scanCached = scanRes[1];
+    if (!Object.values(scan.markets || {}).some((d) => Object.keys(d || {}).length > 0)) {
+      return { __status: 502, __body: { ok: false, error: "해외 5개 거래소 시세를 불러오지 못했습니다.", errors: scan.errors || {}, stats: { elapsed_ms: Date.now() - tStart } } };
+    }
+    const br = await goBuildResult(scan, amount, outlier, topN, usdtAsk, usdtBid);
+    const items = br[0], stats = br[1];
+    stats.scan_cached = Boolean(scanCached);
+    stats.scan_elapsed_ms = scan.elapsed_ms || 0;
+    stats.server_ms = Date.now() - tStart;
+    const payload = {
+      sig: sig,
+      fetched_at: scan.fetched_at || hhmmss(),
+      ts: Date.now() / 1000,
+      params: { amount_krw: Math.round(amount), outlier_pct: outlier, top: topN, usdt_ask: round2(usdtAsk), usdt_bid: round2(usdtBid) },
+      stats: stats,
+      items: items,
+    };
+    goResultCache = { ts: Date.now(), sig: sig, payload: payload };
+    return { ok: true, cached: false, server_ms: Date.now() - tStart, __payload: payload };
+  }
+
+  // ---------- 기록 (기존 30k+ sqlite -> localStorage, 6시간 자동 삭제·즐겨찾기 고정) ----------
   const LOGS_KEY = "arb_logs_30k";
   const LOGS_SEQ_KEY = "arb_logs_30k_seq";
+  const LOG_KEEP_LIMIT = 300;
+  const LOG_MERGE_COOLDOWN_SEC = 600;
+  const LOG_TTL_SEC = 6 * 3600;
   let logsMem = null;
   let logSeq = 0;
 
@@ -1579,6 +2976,11 @@
       const j = JSON.parse(localStorage.getItem(LOGS_KEY) || "[]");
       logsMem = Array.isArray(j) ? j : [];
     } catch (e) { logsMem = []; }
+    for (const r of logsMem) {
+      if (r.pinned === undefined) r.pinned = 0;
+      if (r.buy_avg_krw === undefined) r.buy_avg_krw = 0;
+      if (r.sell_avg_krw === undefined) r.sell_avg_krw = 0;
+    }
     try { logSeq = Number(localStorage.getItem(LOGS_SEQ_KEY) || "0") || 0; } catch (e) { logSeq = 0; }
     for (const r of logsMem) if (Number(r.id) > logSeq) logSeq = Number(r.id);
     return logsMem;
@@ -1589,82 +2991,106 @@
   }
 
   function apiLogs30k() {
-    const rows = loadLogs().slice().sort((a, b) => b.ts - a.ts).slice(0, 100);
+    const nowTs = Date.now() / 1000;
+    let logs = loadLogs();
+    const before = logs.length;
+    logs = logs.filter((x) => !((Number(x.pinned || 0) === 0) && Number(x.ts) <= nowTs - LOG_TTL_SEC));
+    logsMem = logs;
     const cachedSnap = readCache(3600) || {};
     const bpMap = cachedSnap.blocked_pairs || {};
     const filtered = [];
     const badIds = new Set();
-    for (const d of rows) {
+    const sorted = logs.slice().sort((a, b) => Number(b.ts) - Number(a.ts));
+    for (const d of sorted) {
       const bp = bpMap[d.sym] || [];
       if (bp.includes(d.buy_ex + "|" + d.sell_ex) || bp.includes(d.sell_ex + "|" + d.buy_ex)) badIds.add(d.id);
-      else filtered.push(d);
+      else filtered.push({
+        id: d.id, pair_key: d.pair_key, sym: d.sym, buy_ex: d.buy_ex, sell_ex: d.sell_ex,
+        amount_krw: d.amount_krw, buy_krw: d.buy_krw, sell_krw: d.sell_krw,
+        buy_avg_krw: Number(d.buy_avg_krw || 0), sell_avg_krw: Number(d.sell_avg_krw || 0),
+        qty: d.qty, net_profit_krw: d.net_profit_krw, net_roi_pct: d.net_roi_pct,
+        seen_at: d.seen_at, ts: d.ts, pinned: Number(d.pinned || 0),
+      });
     }
-    if (badIds.size) {
-      logsMem = loadLogs().filter((x) => !badIds.has(x.id));
-      saveLogs();
-    }
+    if (badIds.size) logsMem = logsMem.filter((x) => !badIds.has(x.id));
+    if (logsMem.length !== before || badIds.size) saveLogs();
     return { ok: true, logs: filtered };
   }
 
   function apiLog30k(body) {
     const items = (body && body.items) || [];
-    if (!items.length) return { ok: true, saved: 0 };
+    if (!items.length) return { ok: true, saved: 0, updated: 0 };
     const cachedSnap = readCache(3600) || {};
     const bpMap = cachedSnap.blocked_pairs || {};
-    const logs = loadLogs();
     const nowTs = Date.now() / 1000;
     const nowStr = fmtSeenAt(new Date());
-    let saved = 0;
-    for (const it of items.slice(0, 20)) {
+    let logs = loadLogs();
+    logs = logs.filter((x) => !((Number(x.pinned || 0) === 0) && Number(x.ts) <= nowTs - LOG_TTL_SEC));
+    logsMem = logs;
+    let saved = 0, updated = 0;
+    for (const it of items.slice(0, 60)) {
       const sym = String((it && it.sym) || "").trim().toUpperCase();
       const buyEx = String((it && it.buy_ex) || "").trim().toLowerCase();
       const sellEx = String((it && it.sell_ex) || "").trim().toLowerCase();
-      const netProfit = Math.trunc(Number((it && it.net_profit_krw) || 0) || 0);
-      if (!sym || !EXCHANGES[buyEx] || !EXCHANGES[sellEx] || netProfit < 30000) continue;
+      const netProfit = Math.round(Number((it && it.net_profit_krw) || 0));
+      if (!Number.isFinite(netProfit)) continue;
+      if (!sym || !EXCHANGES[buyEx] || !EXCHANGES[sellEx] || netProfit <= 0) continue;
       const bp = bpMap[sym] || [];
       if (bp.includes(buyEx + "|" + sellEx) || bp.includes(sellEx + "|" + buyEx)) continue;
+      const amount_krw = Math.trunc(Number(it.amount_krw) || 0);
+      const buy_krw = Math.trunc(Number(it.buy_krw) || 0);
+      const sell_krw = Math.trunc(Number(it.sell_krw) || 0);
+      const qty = toNum(it.qty);
+      const net_roi_pct = toNum(it.net_roi_pct);
+      let buy_avg = toNum(it.buy_avg_krw);
+      let sell_avg = toNum(it.sell_avg_krw);
+      if (!(buy_avg > 0) && qty > 0) buy_avg = buy_krw / qty;
+      if (!(sell_avg > 0) && qty > 0) sell_avg = sell_krw / qty;
       const pairKey = sym + "|" + buyEx + "|" + sellEx;
       let prev = null;
-      for (const r of logs) {
-        if (r.pair_key === pairKey && (!prev || r.ts > prev.ts)) prev = r;
-      }
-      if (prev && (nowTs - prev.ts) < 600) {
-        if (netProfit > prev.net_profit_krw) {
-          prev.amount_krw = Math.trunc(Number(it.amount_krw) || 0);
-          prev.buy_krw = Math.trunc(Number(it.buy_krw) || 0);
-          prev.sell_krw = Math.trunc(Number(it.sell_krw) || 0);
-          prev.qty = Number(it.qty) || 0;
-          prev.net_profit_krw = netProfit;
-          prev.net_roi_pct = Number(it.net_roi_pct) || 0;
-          prev.seen_at = nowStr;
-          prev.ts = nowTs;
-          saved++;
+      for (const r of logs) if (r.pair_key === pairKey && (!prev || Number(r.ts) > Number(prev.ts))) prev = r;
+      if (prev && (nowTs - Number(prev.ts)) < LOG_MERGE_COOLDOWN_SEC) {
+        if (netProfit > Number(prev.net_profit_krw)) {
+          prev.amount_krw = amount_krw; prev.buy_krw = buy_krw; prev.sell_krw = sell_krw;
+          prev.buy_avg_krw = buy_avg; prev.sell_avg_krw = sell_avg; prev.qty = qty;
+          prev.net_profit_krw = netProfit; prev.net_roi_pct = net_roi_pct;
+          prev.seen_at = nowStr; prev.ts = nowTs;
+          saved++; updated++;
         }
       } else {
         logSeq++;
         logs.push({
-          id: logSeq,
-          pair_key: pairKey,
-          sym: sym,
-          buy_ex: buyEx,
-          sell_ex: sellEx,
-          amount_krw: Math.trunc(Number(it.amount_krw) || 0),
-          buy_krw: Math.trunc(Number(it.buy_krw) || 0),
-          sell_krw: Math.trunc(Number(it.sell_krw) || 0),
-          qty: Number(it.qty) || 0,
-          net_profit_krw: netProfit,
-          net_roi_pct: Number(it.net_roi_pct) || 0,
-          seen_at: nowStr,
-          ts: nowTs,
+          id: logSeq, pair_key: pairKey, sym: sym, buy_ex: buyEx, sell_ex: sellEx,
+          amount_krw: amount_krw, buy_krw: buy_krw, sell_krw: sell_krw,
+          buy_avg_krw: buy_avg, sell_avg_krw: sell_avg, qty: qty,
+          net_profit_krw: netProfit, net_roi_pct: net_roi_pct,
+          seen_at: nowStr, ts: nowTs, pinned: 0,
         });
         saved++;
       }
     }
-    logs.sort((a, b) => b.ts - a.ts);
-    if (logs.length > 100) logs.length = 100;
-    logsMem = logs;
+    const pinned = logs.filter((x) => Number(x.pinned || 0) === 1);
+    const nonPinned = logs.filter((x) => Number(x.pinned || 0) !== 1)
+      .sort((a, b) => Number(b.ts) - Number(a.ts))
+      .slice(0, LOG_KEEP_LIMIT);
+    logsMem = pinned.concat(nonPinned);
     saveLogs();
-    return { ok: true, saved: saved, total: logs.length };
+    return { ok: true, saved: saved, updated: updated, total: logsMem.length };
+  }
+
+  function apiLogPin(body) {
+    let logId = 0;
+    try { logId = Math.trunc(Number((body && body.id) || 0)); } catch (e) { logId = 0; }
+    if (logId <= 0) return { __status: 400, __body: { ok: false, error: "invalid id" } };
+    const logs = loadLogs();
+    const row = logs.find((x) => Number(x.id) === logId);
+    if (!row) return { __status: 404, __body: { ok: false, error: "not found" } };
+    let newPinned;
+    if (body && body.pinned !== undefined && body.pinned !== null) newPinned = Number(body.pinned) ? 1 : 0;
+    else newPinned = Number(row.pinned || 0) ? 0 : 1;
+    row.pinned = newPinned;
+    saveLogs();
+    return { ok: true, id: logId, pinned: newPinned };
   }
 
   function apiLogsClear() {
@@ -1676,7 +3102,7 @@
 
   function apiLogsDelete(body) {
     let logId = 0;
-    try { logId = Math.trunc(Number((body && body.id) || 0) || 0); } catch (e) { logId = 0; }
+    try { logId = Math.trunc(Number((body && body.id) || 0)); } catch (e) { logId = 0; }
     if (logId <= 0) return { __status: 400, __body: { ok: false, error: "invalid id" } };
     logsMem = loadLogs().filter((x) => Number(x.id) !== logId);
     saveLogs();
@@ -1718,7 +3144,6 @@
   async function handleLocalApi(url, init) {
     const parsed = parseLocalUrl(url);
     const path = parsed.path;
-    const method = String((init && init.method) || "GET").toUpperCase();
     let body = null;
     if (init && init.body) {
       try { body = typeof init.body === "string" ? JSON.parse(init.body) : init.body; } catch (e) { body = null; }
@@ -1727,13 +3152,27 @@
     if (path === "api/load") data = await apiLoad();
     else if (path === "api/prices") data = await apiPrices();
     else if (path === "api/chains") data = await apiChains();
+    else if (path === "api/lending_coins") data = await apiLendingCoins();
     else if (path === "api/icon_map") data = apiIconMap();
     else if (path === "api/orderbook") data = await apiOrderbook(parsed.params);
     else if (path === "api/depth_batch") data = await apiDepthBatch(body);
+    else if (path === "api/global_only_arbs") {
+      data = await apiGlobalOnlyArbs(parsed.params);
+      if (data && data.__payload) {
+        const merged = Object.assign({ ok: true, cached: data.cached, server_ms: data.server_ms }, data.__payload);
+        return makeResponse(200, merged);
+      }
+    }
     else if (path === "api/logs_30k") data = apiLogs30k();
     else if (path === "api/log_30k") data = apiLog30k(body);
+    else if (path === "api/log_pin") data = apiLogPin(body);
     else if (path === "api/logs_30k_clear") data = apiLogsClear();
     else if (path === "api/logs_30k_delete") data = apiLogsDelete(body);
+    else if (path === "api/cache_clear") {
+      cacheSnap = null; inflightSnap = null; OB_CACHE.clear(); IDENTITY_CACHE.ts = 0;
+      goScanCache = null; goResultCache = null; lendingInflight = null;
+      data = { ok: true, cleared: 0 };
+    }
     else return makeResponse(404, { ok: false, error: "not found" });
     if (data && data.__status) return makeResponse(data.__status, data.__body);
     return makeResponse(200, data);
@@ -1756,10 +3195,13 @@
     network_hints: {},
     blocked_pairs: {},
     ex_chains: {},
+    lending: buildLendingStaticAll(),
     fx: 1340,
     markets: {},
     coin_count: 0,
     errors: {},
+    fetched_at: "",
+    fetched_ts: 0,
   };
 
   initCacheFromStorage();
@@ -1770,15 +3212,18 @@
     apiLoad: apiLoad,
     apiPrices: apiPrices,
     apiChains: apiChains,
+    apiLendingCoins: apiLendingCoins,
     apiIconMap: apiIconMap,
     apiOrderbook: apiOrderbook,
     apiDepthBatch: apiDepthBatch,
+    apiGlobalOnlyArbs: apiGlobalOnlyArbs,
     apiLogs30k: apiLogs30k,
     apiLog30k: apiLog30k,
+    apiLogPin: apiLogPin,
     apiLogsClear: apiLogsClear,
     apiLogsDelete: apiLogsDelete,
     fetchOneOrderbook: fetchOneOrderbook,
     readCache: readCache,
-    clearMemoryCache: function () { cacheSnap = null; inflightSnap = null; OB_CACHE.clear(); IDENTITY_CACHE.ts = 0; },
+    clearMemoryCache: function () { cacheSnap = null; inflightSnap = null; OB_CACHE.clear(); IDENTITY_CACHE.ts = 0; goScanCache = null; goResultCache = null; },
   };
 })();

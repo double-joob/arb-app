@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
   <title>트래블룰 아비트라지</title>
   <style>
     :root {
@@ -22,7 +23,7 @@
       --red-soft: rgba(220, 38, 38, 0.10);
       --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
     }
-    @media (prefers-color-scheme: dark) {
+    
       :root {
         --bg: #0b0f17;
         --surface: #131924;
@@ -40,7 +41,7 @@
         --red-soft: rgba(248, 113, 113, 0.14);
         --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
       }
-    }
+    
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
@@ -60,13 +61,23 @@
       padding: 14px 14px calc(24px + env(safe-area-inset-bottom));
     }
     .topbar {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
       margin-bottom: 12px;
     }
+    .title-group { grid-column: 1; grid-row: 1; min-width: 0; }
+    .upd-time {
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: end;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .gear-btn { grid-column: 3; grid-row: 1; }
     .title-group h1 {
       margin: 0;
       font-size: 20px;
@@ -90,9 +101,23 @@
       color: var(--muted);
     }
     .actions {
+      grid-column: 1 / -1;
+      grid-row: 2;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      justify-content: flex-end;
       gap: 8px;
+    }
+    @media (min-width: 760px) {
+      .topbar { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+      .actions { grid-column: 2; grid-row: 1; flex-wrap: nowrap; }
+      .upd-time { grid-column: 3; grid-row: 1; }
+      .gear-btn { grid-column: 4; grid-row: 1; }
+    }
+    @media (max-width: 370px) {
+      .title-group h1 { font-size: 18px; }
+      .upd-time { font-size: 10px; }
     }
     .btn {
       border: 1px solid var(--border);
@@ -121,7 +146,7 @@
     }
     .metrics {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
       margin-bottom: 12px;
     }
@@ -313,6 +338,225 @@
       line-height: 1.45;
       color: var(--muted);
     }
+    /* 알림 제외 거래소: 텔레그램 3만원+ 알림에서 빼는 거래소 토글 */
+    .mute-panel {
+      display: grid;
+      gap: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+    .mute-panel .ex-filter-head { flex-wrap: wrap; }
+    .mute-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .mute-count {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #fee2e2;
+      color: #b91c1c;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.4;
+    }
+    .mute-count.none {
+      background: var(--surface-2);
+      color: #475569;
+    }
+    .mute-chip {
+      min-height: 44px;
+      padding: 8px 10px 8px 12px;
+      font-size: 13px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .mute-chip:active { transform: scale(0.97); }
+    .mute-chip .ex-ico { width: 16px; height: 16px; flex: 0 0 16px; }
+    .mute-chip .mute-state {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 34px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #065f46;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.3;
+    }
+    .mute-chip.muted {
+      background: #fee2e2;
+      border-color: #dc2626;
+      color: #b91c1c;
+    }
+    .mute-chip.muted .mute-state {
+      background: #b91c1c;
+      color: #ffffff;
+    }
+    
+      .mute-panel {
+        background: #131924;
+        border-color: #2b3850;
+      }
+      .mute-title { color: #f1f5f9; }
+      .mute-count {
+        background: rgba(248, 113, 113, 0.18);
+        color: #fca5a5;
+      }
+      .mute-count.none {
+        background: #1b2434;
+        color: #cbd5e1;
+      }
+      .mute-chip {
+        background: #1b2434;
+        border-color: #3a4a63;
+        color: #e2e8f0;
+      }
+      .mute-chip .mute-state {
+        background: rgba(16, 185, 129, 0.18);
+        color: #6ee7b7;
+      }
+      .mute-chip.muted {
+        background: rgba(248, 113, 113, 0.16);
+        border-color: #f87171;
+        color: #fecaca;
+      }
+      .mute-chip.muted .mute-state {
+        background: #f87171;
+        color: #1f0808;
+      }
+      #mutedExNote { color: #cbd5e1; }
+    
+    /* 최상단 헤더 오른쪽 톱니(옵션) 버튼: 푸시 알림 ON/OFF + 거래소별 알림 제외 입구 */
+    .gear-btn {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .gear-btn:active { transform: scale(0.94); }
+    .gear-btn svg { width: 21px; height: 21px; display: block; }
+    .gear-btn.has-state { border-color: var(--accent); }
+    .gear-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--red);
+      color: #ffffff;
+      font-family: "JetBrains Mono", Pretendard, monospace;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 17px;
+      text-align: center;
+      box-shadow: 0 0 0 2px var(--bg);
+      pointer-events: none;
+    }
+    .gear-badge.dot { min-width: 0; width: 11px; height: 11px; padding: 0; top: -2px; right: -2px; }
+    .gear-badge[hidden] { display: none; }
+    
+      .gear-badge { color: #1f0808; }
+    
+    /* 옵션 바텀시트/모달 (푸시 알림 ON/OFF · 거래소별 알림 제외) */
+    .opt-sheet { max-width: 520px; }
+    .opt-body {
+      padding: 14px 15px 16px;
+      overflow-y: auto;
+      min-height: 0;
+      display: grid;
+      gap: 14px;
+    }
+    .opt-section { display: grid; gap: 10px; min-width: 0; }
+    .opt-section + .opt-section { padding-top: 14px; border-top: 1px solid var(--border); }
+    .opt-section.dimmed > .ex-filter-head,
+    .opt-section.dimmed > .chip-strip,
+    .opt-section.dimmed > .ex-filter-note { opacity: 0.5; }
+    .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .opt-row-title { font-size: 14px; font-weight: 800; color: var(--text); }
+    .opt-row-sub { margin-top: 3px; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+    .opt-switch {
+      flex: 0 0 auto;
+      min-height: 44px;
+      min-width: 44px;
+      border: 0;
+      background: transparent;
+      padding: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .opt-switch-track {
+      position: relative;
+      display: inline-block;
+      width: 52px;
+      height: 30px;
+      border-radius: 999px;
+      background: #64748b;
+      transition: background 0.15s ease;
+    }
+    .opt-switch-knob {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
+      transition: transform 0.15s ease;
+    }
+    .opt-switch.on .opt-switch-track { background: var(--green); }
+    .opt-switch.on .opt-switch-knob { transform: translateX(22px); }
+    .opt-switch-label {
+      min-width: 28px;
+      text-align: left;
+      font-family: "JetBrains Mono", Pretendard, monospace;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--muted);
+    }
+    .opt-switch.on .opt-switch-label { color: #047857; }
+    
+      .opt-switch.on .opt-switch-label { color: #34d399; }
+    
+    .opt-note { font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+    .opt-foot {
+      padding: 10px 15px 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .opt-foot .btn { min-height: 44px; padding: 10px 18px; font-size: 13.5px; }
     .tabs {
       display: flex;
       gap: 6px;
@@ -339,6 +583,51 @@
       color: var(--bg);
       border-color: var(--text);
     }
+    /* 목록 맨 위 오른쪽: [숨김항목 복구] [📌 기록 (N)] 나란히 */
+    .board-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .go-scan-note {
+      margin-right: auto;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .go-scan-note.err { color: var(--red); }
+    .btn.route-hide-reset,
+    .btn.logs-entry-btn {
+      padding: 4px 10px;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    .btn.logs-entry-btn {
+      border-color: #0369a1;
+      color: #0369a1;
+      background: #e0f2fe;
+    }
+    .btn.logs-entry-btn.on {
+      background: #0369a1;
+      color: #ffffff;
+      border-color: #0369a1;
+    }
+    
+      .btn.logs-entry-btn {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .btn.logs-entry-btn.on {
+        background: var(--accent);
+        color: #04202f;
+        border-color: var(--accent);
+      }
+    
     .list {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
@@ -360,7 +649,7 @@
       align-items: flex-start;
       gap: 8px;
     }
-    .fav-btn {
+    .fav-btn, .pin-btn {
       background: transparent;
       border: none;
       padding: 0 4px 0 0;
@@ -369,7 +658,8 @@
       color: var(--muted);
       cursor: pointer;
     }
-    .fav-btn.on { color: #facc15; }
+    .fav-btn.on, .pin-btn.on { color: #facc15; }
+    .pin-btn { padding: 4px 6px; min-width: 30px; min-height: 30px; }
     .coin-badge {
       display: flex;
       align-items: center;
@@ -423,6 +713,14 @@
     }
     .tag.kr { background: var(--accent-soft); color: var(--accent); }
     .tag.gl { background: var(--amber-soft); color: var(--amber); }
+    .tag.lend-ok {
+      background: var(--green-soft);
+      color: var(--green);
+      font-weight: 800;
+      box-shadow: inset 0 0 0 1px var(--green);
+    }
+    .tag.lend-no { background: rgba(100,116,139,.10); color: var(--sub); font-weight: 600; }
+    .tag.lend-none { background: rgba(100,116,139,.08); color: var(--sub); font-weight: 600; }
     .profit-box { text-align: right; }
     .pct {
       font-size: 17px;
@@ -707,6 +1005,65 @@
       outline: 1px solid rgba(16, 185, 129, 0.55);
       background: rgba(16, 185, 129, 0.08);
     }
+
+    /* 필터 ON/OFF 토글 칩: 항목 이름 고정 + 오른쪽 ON/OFF 배지 */
+    .chip.toggle-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 7px 8px 7px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      background: #e8edf5;
+      border: 1px solid #cbd5e1;
+      color: #475569;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .chip.toggle-chip .tg-state {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 36px;
+      padding: 3px 7px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      color: #334155;
+      font-family: "JetBrains Mono", Pretendard, monospace;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      line-height: 1.3;
+    }
+    .chip.toggle-chip.on {
+      background: #86efac;
+      border-color: #059669;
+      color: #052e16;
+    }
+    .chip.toggle-chip.on .tg-state {
+      background: #047857;
+      color: #ffffff;
+    }
+    
+      .chip.toggle-chip {
+        background: #1b2434;
+        border-color: #334155;
+        color: #94a3b8;
+      }
+      .chip.toggle-chip .tg-state {
+        background: #334155;
+        color: #cbd5e1;
+      }
+      .chip.toggle-chip.on {
+        background: #065f46;
+        border-color: #10b981;
+        color: #ecfdf5;
+      }
+      .chip.toggle-chip.on .tg-state {
+        background: #34d399;
+        color: #052e16;
+      }
+    
   </style>
 </head>
 <body>
@@ -714,8 +1071,13 @@
     <div class="topbar">
       <div class="title-group">
         <h1><span class="live-dot"></span>트래블룰 아비트라지</h1>
-        <div class="sub" id="statusLine">시세 불러오는 중...</div>
+        <span id="statusLine" hidden></span>
       </div>
+      <span class="upd-time mono" id="updatedAt" hidden></span>
+      <button class="gear-btn" id="optBtn" type="button" aria-label="옵션" aria-haspopup="dialog" aria-controls="optModal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        <span class="gear-badge" id="optBadge" hidden></span>
+      </button>
       <div class="actions">
         <button class="btn" id="dashToggleBtn" type="button">대시보드 숨김</button>
         <button class="btn" id="autoBtn" type="button">⏱️ 10초 자동갱신 OFF</button>
@@ -737,12 +1099,7 @@
       <div class="metric">
         <div class="metric-label">감시 중인 공통 코인 / 유효 기회</div>
         <div class="metric-val mono" id="oppCount">-</div>
-        <div class="metric-sub">업비트·빗썸·코빗·코인원 ↔ 해외</div>
-      </div>
-      <div class="metric metric-btn" id="dashLogsBtn" role="button" tabindex="0">
-        <div class="metric-label">📌 기록</div>
-        <div class="metric-val mono" id="dashLogsCount">0건</div>
-        <div class="metric-sub" id="dashLogsSub">3만원+ 포착 보기 ›</div>
+        <div class="metric-sub">업비트·빗썸·코빗·코인원·고팍스 ↔ 해외</div>
       </div>
     </div>
 
@@ -752,32 +1109,14 @@
         <button class="chip" id="amtUnitBtn" type="button">원화(KRW)</button>
         <input id="amountInput" class="input mono" type="number" min="100000" step="100000" style="width:120px" />
         <span id="amtConvHint" class="mono" style="font-size:11.5px;color:var(--muted);display:none"></span>
-        <div class="chip-strip" id="amountChips">
-          <button class="chip" data-amt="1000000" type="button">100만</button>
-          <button class="chip" data-amt="5000000" type="button">500만</button>
-          <button class="chip" data-amt="10000000" type="button">1,000만</button>
-          <button class="chip" data-amt="30000000" type="button">3,000만</button>
-        </div>
       </div>
       <div class="ctrl-row">
         <label for="searchInput">검색</label>
         <input id="searchInput" class="input" type="text" placeholder="코인 티커 (예: XRP, SUI, PEPE)" style="flex:1; min-width:150px" />
-        <button class="chip" id="liqBtn" type="button">거래대금 1억+만 보기</button>
-        <button class="chip" id="dwBtn" type="button">입출금 가능만 ✓</button>
-        <button class="chip" id="verBtn" type="button">입출금 검증 거래소만</button>
-        <button class="chip" id="outBtn" type="button">15%+ 이상치 제외 ✓</button>
-        <button class="chip" id="basisBtn" type="button">환산: 업비트 USDT</button>
-      </div>
-      <div class="ctrl-row">
-        <label>순수익률</label>
-        <div class="chip-strip" id="minPctChips">
-          <button class="chip" data-pct="0" type="button">전체(0%+)</button>
-          <button class="chip" data-pct="1" type="button">1%+</button>
-          <button class="chip" data-pct="2" type="button">2%+</button>
-          <button class="chip" data-pct="3" type="button">3%+</button>
-          <button class="chip" data-pct="4" type="button">4%+</button>
-          <button class="chip" data-pct="5" type="button">5%+</button>
-        </div>
+        <button class="chip toggle-chip" id="liqBtn" type="button" aria-pressed="false"><span class="tg-label">거래대금 1억+만</span><span class="tg-state">OFF</span></button>
+        <button class="chip toggle-chip" id="dwBtn" type="button" aria-pressed="false"><span class="tg-label">입출금 가능만</span><span class="tg-state">OFF</span></button>
+        <button class="chip toggle-chip" id="verBtn" type="button" aria-pressed="false"><span class="tg-label">검증 거래소만</span><span class="tg-state">OFF</span></button>
+        <button class="chip toggle-chip" id="outBtn" type="button" aria-pressed="false"><span class="tg-label">15%+ 이상치 제외</span><span class="tg-state">OFF</span></button>
       </div>
       <div class="ctrl-row">
         <label>순수익금</label>
@@ -829,7 +1168,7 @@
 
     <div class="footer-note">
       <span>※ 예상 순수익은 양쪽 거래 수수료(0.04~0.10%) 및 대략적 출금 수수료를 차감한 참고치예요. 실제 호가창 잔량(슬리피지)과 입출금 중단 여부를 꼭 확인하세요.</span>
-      <span>알림·기능 추가는 Pickle 앱의 유이에게 요청하세요</span>
+      <a href="prompt:트래블룰 아비트라지 미니앱에 특정 코인이나 차익 알림 조건을 추가해 주세요.">유이에게 알림·기능 추가 요청 →</a>
     </div>
   </div>
 
@@ -849,19 +1188,55 @@
     </div>
   </div>
 
+  <div class="ob-backdrop" id="optModal" role="dialog" aria-modal="true" aria-labelledby="optTitle">
+    <div class="ob-sheet opt-sheet">
+      <div class="ob-head">
+        <div>
+          <div class="ob-title" id="optTitle">⚙️ 옵션</div>
+          <div class="ob-sub">푸시 알림 · 거래소별 알림 제외</div>
+        </div>
+        <button class="btn" id="optCloseBtn" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="opt-body">
+        <section class="opt-section" aria-label="푸시 알림">
+          <div class="opt-row">
+            <div>
+              <div class="opt-row-title" id="alertsToggleTitle">🔔 푸시 알림</div>
+              <div class="opt-row-sub" id="alertsToggleSub">켜짐</div>
+            </div>
+            <button class="opt-switch on" id="alertsToggleBtn" type="button" role="switch" aria-checked="true" aria-labelledby="alertsToggleTitle">
+              <span class="opt-switch-track"><span class="opt-switch-knob"></span></span>
+              <span class="opt-switch-label" id="alertsToggleLabel">ON</span>
+            </button>
+          </div>
+          <div class="opt-note" id="alertsOffNote">끄면 앱 푸시 알림도 함께 꺼져요.</div>
+        </section>
+        <section class="opt-section" id="muteSection" aria-label="거래소별 알림 제외">
+          <div class="ex-filter-head">
+            <span class="mute-title"><span>🏦 거래소별 알림 제외</span><span class="mute-count none" id="mutedExCount">-</span></span>
+            <button class="chip ex-chip-reset" id="mutedExClearBtn" type="button" style="display:none">전체 해제</button>
+          </div>
+          <div class="chip-strip" id="mutedExChips"></div>
+          <div class="ex-filter-note" id="mutedExNote">선택한 거래소가 매수·매도 어느 쪽이든 낀 경로는 앱 푸시 알림에서 빼요.</div>
+        </section>
+      </div>
+      <div class="opt-foot">
+        <button class="btn primary" id="optDoneBtn" type="button">완료</button>
+      </div>
+    </div>
+  </div>
+
   <script src="backend.js"></script>
   <script>
     const K_AMOUNT = "arb_amount";
     const K_AMT_UNIT = "arb_amt_unit";
     const K_AMOUNT_USDT = "arb_amount_usdt";
     const K_MODE = "arb_mode";
-    const K_MIN_PCT = "arb_min_pct";
     const K_MIN_KRW = "arb_min_krw";
     const K_LIQ = "arb_liq_only";
     const K_DW = "arb_dw_only";
     const K_VER = "arb_ver_only";
     const K_OUT = "arb_no_outlier";
-    const K_BASIS = "arb_basis";
     const K_SEARCH = "arb_search";
     const K_FAVS = "arb_favs";
     const K_DASH_HIDDEN = "arb_dash_hidden";
@@ -869,7 +1244,10 @@
     const K_HIDDEN_SYMS = "arb_hidden_syms";
     const K_BUY_EX = "arb_buy_ex";
     const K_SELL_EX = "arb_sell_ex";
-    const EX_ORDER = ["upbit", "bithumb", "korbit", "coinone", "binance", "okx", "bitget", "gateio", "lbank", "bingx", "xt"];
+    const K_MUTED_EX = "arb_muted_ex";
+    const K_ALERTS_ENABLED = "arb_alerts_enabled";
+    const DEFAULT_MUTED_EX = ["bithumb"];
+    const EX_ORDER = ["upbit", "bithumb", "korbit", "coinone", "gopax", "binance", "okx", "bitget", "gateio", "lbank", "bingx", "xt"];
 
     // ---------- 코인 로고/마크 ----------
     const IS_NATIVE_APP = typeof window !== "undefined" && Boolean(window.__arbBackend);
@@ -967,7 +1345,150 @@
     }
     let buyExSel = loadExSel(K_BUY_EX);
     let sellExSel = loadExSel(K_SELL_EX);
+
+    // 텔레그램 알림 제외 거래소: 저장된 arb_muted_ex가 없을 때만 빗썸 제외를 기본값으로 쓴다.
+    // 페이지가 열릴 때 저장하지 않고, 사용자가 칩을 탭할 때만 localStorage에 쓴다.
+    function loadMutedEx() {
+      const raw = localStorage.getItem(K_MUTED_EX);
+      if (raw === null) return new Set(DEFAULT_MUTED_EX);
+      try {
+        const arr = JSON.parse(raw);
+        if (!Array.isArray(arr)) return new Set(DEFAULT_MUTED_EX);
+        return new Set(arr.filter((k) => typeof k === "string" && EX_ORDER.includes(k)));
+      } catch (e) {
+        return new Set(DEFAULT_MUTED_EX);
+      }
+    }
+    let mutedExSet = loadMutedEx();
+
+    // 푸시 알림 ON/OFF: arb_alerts_enabled("true"/"false", 저장값이 없으면 기본 켜짐).
+    // 끄면 텔레그램 3만원+ 알림 스크립트(check.sh)도 알림 없이 조용히 종료한다.
+    function loadAlertsEnabled() {
+      const raw = localStorage.getItem(K_ALERTS_ENABLED);
+      if (raw === null) return true;
+      const v = String(raw).trim().toLowerCase();
+      if (v === "false" || v === "0" || v === "off") return false;
+      return true;
+    }
+    let alertsEnabled = loadAlertsEnabled();
+    function notifyNativeAlertsEnabled() {
+      // 안드로이드 앱 등 네이티브 브리지가 있으면 함께 알려 준다(웹에는 없어서 조용히 넘어감)
+      try {
+        if (window.ArbNative && typeof window.ArbNative.setAlertsEnabled === "function") {
+          window.ArbNative.setAlertsEnabled(alertsEnabled);
+        }
+      } catch (e) {}
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.setAlertsEnabled === "function") {
+          window.AndroidBridge.setAlertsEnabled(alertsEnabled);
+        }
+      } catch (e) {}
+    }
+    function setAlertsEnabled(next) {
+      alertsEnabled = Boolean(next);
+      localStorage.setItem(K_ALERTS_ENABLED, alertsEnabled ? "true" : "false");
+      notifyNativeAlertsEnabled();
+      renderAlertsEnabledUI();
+      updateOptBadge();
+    }
+    function renderAlertsEnabledUI() {
+      const sw = document.getElementById("alertsToggleBtn");
+      if (sw) {
+        sw.classList.toggle("on", alertsEnabled);
+        sw.setAttribute("aria-checked", alertsEnabled ? "true" : "false");
+      }
+      const lbl = document.getElementById("alertsToggleLabel");
+      if (lbl) lbl.textContent = alertsEnabled ? "ON" : "OFF";
+      const sub = document.getElementById("alertsToggleSub");
+      if (sub) sub.textContent = alertsEnabled
+        ? "켜짐 · 3만원+ 기회가 나오면 앱 푸시로 알려요"
+        : "꺼짐 · 지금은 알림을 보내지 않아요";
+      const sec = document.getElementById("muteSection");
+      if (sec) sec.classList.toggle("dimmed", !alertsEnabled);
+    }
+    function updateOptBadge() {
+      const btn = document.getElementById("optBtn");
+      const badge = document.getElementById("optBadge");
+      if (!btn || !badge) return;
+      const mutedCount = mutedExUniverse().filter((k) => mutedExSet.has(k)).length;
+      if (!alertsEnabled) {
+        badge.hidden = false;
+        badge.classList.add("dot");
+        badge.textContent = "";
+      } else if (mutedCount > 0) {
+        badge.hidden = false;
+        badge.classList.remove("dot");
+        badge.textContent = String(mutedCount);
+      } else {
+        badge.hidden = true;
+        badge.classList.remove("dot");
+        badge.textContent = "";
+      }
+      btn.classList.toggle("has-state", !alertsEnabled || mutedCount > 0);
+      const label = `옵션 · 푸시 알림 ${alertsEnabled ? "켜짐" : "꺼짐"}` + (mutedCount > 0 ? ` · 알림 제외 ${mutedCount}곳` : "");
+      btn.setAttribute("aria-label", label);
+      btn.title = label;
+    }
+    function openOptModal() {
+      renderAlertsEnabledUI();
+      renderMutedExUI();
+      const m = document.getElementById("optModal");
+      if (m) m.classList.add("open");
+    }
+    function closeOptModal() {
+      const m = document.getElementById("optModal");
+      if (m) m.classList.remove("open");
+    }
+    let lastMutedChipsKey = "";
+    function mutedExUniverse() {
+      const exMap = dataState.exchanges || {};
+      return allExKeys().filter((k) => !exMap[k]?.extra);
+    }
+    function saveMutedEx() {
+      const sorted = mutedExUniverse().filter((k) => mutedExSet.has(k));
+      localStorage.setItem(K_MUTED_EX, JSON.stringify(sorted));
+    }
+    function renderMutedExUI() {
+      renderAlertsEnabledUI();
+      const exMap = dataState.exchanges || {};
+      const universe = mutedExUniverse();
+      const mutedList = universe.filter((k) => mutedExSet.has(k));
+      const countEl = document.getElementById("mutedExCount");
+      if (countEl) {
+        countEl.textContent = mutedList.length ? `${mutedList.length}곳 제외 중` : "제외 없음";
+        countEl.classList.toggle("none", !mutedList.length);
+      }
+      const clearBtn = document.getElementById("mutedExClearBtn");
+      if (clearBtn) clearBtn.style.display = mutedList.length ? "" : "none";
+      const chipsKey = universe.map((k) => `${k}:${mutedExSet.has(k) ? 1 : 0}`).join("|");
+      if (chipsKey !== lastMutedChipsKey) {
+        document.getElementById("mutedExChips").innerHTML = universe.map((k) => {
+          const muted = mutedExSet.has(k);
+          return `<button class="chip mute-chip${muted ? " muted" : ""}" data-mute-ex="${k}" type="button" aria-pressed="${muted ? "true" : "false"}" title="${muted ? "알림에서 제외됨 · 누르면 다시 알림 받기" : "알림 받는 중 · 누르면 알림에서 빼기"}">${exIcon(k)}<span>${escapeHtml(exMap[k]?.name || k)}</span><span class="mute-state">${muted ? "제외" : "알림"}</span></button>`;
+        }).join("");
+        lastMutedChipsKey = chipsKey;
+      }
+      const names = mutedList.map((k) => exMap[k]?.name || k);
+      document.getElementById("mutedExNote").textContent =
+        "선택한 거래소가 매수·매도 어느 쪽이든 낀 경로는 앱 푸시 알림에서 빼요." +
+        (names.length ? ` 지금 제외: ${names.join(", ")}` : " 지금은 제외된 거래소가 없어요.");
+      updateOptBadge();
+    }
+    function toggleMutedEx(ex) {
+      if (!mutedExUniverse().includes(ex)) return;
+      if (mutedExSet.has(ex)) mutedExSet.delete(ex);
+      else mutedExSet.add(ex);
+      saveMutedEx();
+      render();
+    }
+    function clearMutedEx() {
+      if (!mutedExSet.size) return;
+      mutedExSet.clear();
+      saveMutedEx();
+      render();
+    }
     let exFilterOpen = false;
+    let lastExChipsKey = "";
     try { exFilterOpen = sessionStorage.getItem("arb_ex_filter_open") === "1"; } catch (e) {}
 
     let favList = [];
@@ -1023,8 +1544,24 @@
     }
 
     let dataState = window.initialData || { exchanges: {}, network_hints: {}, fx: 1340, markets: {}, coin_count: 0 };
-    let fetchedAtText = "초기 로딩";
+    let fetchedAtText = dataState.fetched_at || "초기 로딩";
+    const DEPTH_CANDIDATE_LIMIT = 40;   // 한 시세 세대에서 실질 호가를 계산할 후보 수(백엔드 depth_batch 최대 40쌍)
+    const DEPTH_VERIFIED_QUOTA = 24;    // 검증 거래소 경로 몫 — 검증거래소만 ON일 때와 같은 후보
+    const DEPTH_UNVERIFIED_QUOTA = 16;  // 입출금 미확인 거래소 경로는 뒤에 추가로 붙임(OFF ⊇ ON)
+    const DEPTH_REUSE_MS = 5000;        // 직전 계산(같은 1호가 기준)이 이 시간 안에 끝났으면 새 시세에서도 재사용
+    let depthCandidateKey = "";
+    let depthCandidateRoutes = [];
+    let depthRevision = 0;
+    let routeMemoKey = "";
+    let routeMemoVal = null;
+    let chainsVersion = 0;
+    function invalidateRoutes() {
+      depthRevision++;
+      routeMemoKey = "";
+      routeMemoVal = null;
+    }
     let autoTimer = null;
+    let autoRetryTimer = null;
 
     const getNum = (k, def) => {
       const v = localStorage.getItem(k);
@@ -1042,13 +1579,13 @@
         : amountKrw;
     }
     let mode = getStr(K_MODE, "all");
-    let minPct = getNum(K_MIN_PCT, 1);
+    const minPct = 0; // 순수익률 필터 제거 — 항상 전체(0%+), 저장된 arb_min_pct 값과 무관
     let minKrw = getNum(K_MIN_KRW, 0);
     let liqOnly = getStr(K_LIQ, "1") === "1";
     let dwOnly = getStr(K_DW, "1") === "1";
     let verOnly = getStr(K_VER, "0") === "1";
     let noOutlier = getStr(K_OUT, "1") === "1";
-    let basis = getStr(K_BASIS, "upbit_usdt"); // "upbit_usdt" | "fx"
+    const basis = "upbit_usdt"; // 항상 업비트 USDT 환산 고정 (저장된 arb_basis 값과 무관)
     let search = getStr(K_SEARCH, "");
     let dashHidden = getStr(K_DASH_HIDDEN, "0") === "1";
 
@@ -1064,11 +1601,29 @@
       }
     }
 
+    // 헤더 오른쪽 컴팩트 갱신 시각(제목 아래 설명 문구는 두지 않는다)
+    function updateFetchedAtLabel() {
+      const el = document.getElementById("updatedAt");
+      if (!el) return;
+      const t = String(fetchedAtText || "").trim();
+      if (/^\d{1,2}:\d{2}/.test(t)) {
+        el.textContent = `갱신 ${t.slice(0, 5)}`;
+        el.hidden = false;
+      } else if (t === "방금") {
+        el.textContent = "갱신 방금";
+        el.hidden = false;
+      } else {
+        el.textContent = "";
+        el.hidden = true;
+      }
+    }
+
     const EX_ICONS = {
       upbit: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#093687"/><path d="M5.5 6.5h2.6v5.1c0 1.2.7 1.9 1.9 1.9s1.9-.7 1.9-1.9V6.5h2.6v5.2c0 2.6-1.8 4.3-4.5 4.3s-4.5-1.7-4.5-4.3V6.5z" fill="#fff"/></svg></span>`,
       bithumb: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#F37321"/><path d="M6.2 5h4.5c2 0 3.2 1 3.2 2.5 0 1-.6 1.8-1.5 2.1 1.2.3 1.9 1.2 1.9 2.4 0 1.7-1.3 2.9-3.5 2.9H6.2V5zm2.4 3.9h1.8c.7 0 1.2-.4 1.2-1s-.5-1-1.2-1H8.6v2zm0 4.1h2c.8 0 1.3-.4 1.3-1.1s-.5-1.1-1.3-1.1h-2V13z" fill="#fff"/></svg></span>`,
       korbit: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#1D4ED8"/><path d="M6 5h2.4v4.3L12.1 5h3l-4.2 4.7L15.3 15h-3L8.4 10.4V15H6V5z" fill="#fff"/></svg></span>`,
       coinone: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#0064FF"/><circle cx="10" cy="10" r="5" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M12.8 8.2h2.8v3.6h-2.8z" fill="#0064FF"/></svg></span>`,
+      gopax: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#1E5BFF"/><path d="M10 4.7a5.3 5.3 0 1 0 5.1 6.7H10v-2.2h5.3v1.1A5.3 5.3 0 1 1 10 4.7z" fill="#fff"/></svg></span>`,
       binance: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#F0B90B"/><path d="M10 4.5l2.2 2.2-2.2 2.2-2.2-2.2L10 4.5zm-3.3 3.3L8.9 10l-2.2 2.2L4.5 10l2.2-2.2zm6.6 0l2.2 2.2-2.2 2.2-2.2-2.2 2.2-2.2zM10 11.1l2.2 2.2-2.2 2.2-2.2-2.2 2.2-2.2z" fill="#181A20"/></svg></span>`,
       okx: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#111827"/><rect x="4.5" y="4.5" width="3.3" height="3.3" fill="#fff"/><rect x="12.2" y="4.5" width="3.3" height="3.3" fill="#fff"/><rect x="8.35" y="8.35" width="3.3" height="3.3" fill="#fff"/><rect x="4.5" y="12.2" width="3.3" height="3.3" fill="#fff"/><rect x="12.2" y="12.2" width="3.3" height="3.3" fill="#fff"/></svg></span>`,
       bitget: `<span class="ex-ico"><svg viewBox="0 0 20 20" width="17" height="17"><rect width="20" height="20" rx="5" fill="#00D2E6"/><path d="M5.5 6.2h3.4l3.3 3.8-3.3 3.8H5.5L8.8 10 5.5 6.2zm9 0h-3.4L7.8 10l3.3 3.8h3.4L11.2 10l3.3-3.8z" fill="#06121E"/></svg></span>`,
@@ -1135,8 +1690,13 @@
         const on = set.has(k);
         return `<button class="chip ex-chip ${role} ${on ? "on" : ""}" data-exfilter="${role}" data-ex="${k}" type="button" aria-pressed="${on ? "true" : "false"}">${exIcon(k)}<span>${exMap[k]?.name || k}</span></button>`;
       }).join("");
-      document.getElementById("buyExChips").innerHTML = buildChips(buyEff, "buy");
-      document.getElementById("sellExChips").innerHTML = buildChips(sellEff, "sell");
+      // 거래소 선택·탭·거래소 구성이 그대로면 칩 24개(SVG 포함)를 매 렌더마다 다시 만들지 않는다
+      const chipsKey = [mode, universe.join(","), buyExSel.join(","), sellExSel.join(",")].join("|");
+      if (chipsKey !== lastExChipsKey) {
+        document.getElementById("buyExChips").innerHTML = buildChips(buyEff, "buy");
+        document.getElementById("sellExChips").innerHTML = buildChips(sellEff, "sell");
+        lastExChipsKey = chipsKey;
+      }
 
       const outside = [...new Set([...buyExSel, ...sellExSel].filter((k) => !universe.includes(k)))];
       document.getElementById("exFilterNote").textContent =
@@ -1170,6 +1730,156 @@
       return "$" + n.toFixed(6);
     };
 
+    // ---------- 🌍 해외 ↔ 해외(테더·USDT) 표시 포맷 ----------
+    // 코인 단가가 0.0001 USDT 이하로 아주 작아도 숫자가 잘리지 않도록 값 크기에 맞춰 소수 자릿수를 적응형으로 고른다.
+    function trimUsdtZeros(s, minDp) {
+      const min = minDp || 0;
+      if (s.indexOf(".") < 0) return s;
+      const parts = s.split(".");
+      let f = parts[1];
+      while (f.length > min && f.charAt(f.length - 1) === "0") f = f.slice(0, -1);
+      return f.length ? `${parts[0]}.${f}` : parts[0];
+    }
+    function usdtAdaptiveDp(a) {
+      if (!(a > 0)) return 2;
+      if (a >= 1000) return 2;
+      if (a >= 1) return 4;
+      if (a >= 0.01) return 6;
+      if (a >= 0.0001) return 8;
+      return Math.min(16, -Math.floor(Math.log10(a)) + 4);
+    }
+    function fmtUsdtNum(n, minDp) {
+      const v = Number(n);
+      if (!isFinite(v)) return "-";
+      const neg = v < 0;
+      const a = Math.abs(v);
+      const dp = Math.max(minDp || 0, usdtAdaptiveDp(a));
+      let s = a.toFixed(Math.min(16, dp));
+      if (a >= 1000) {
+        const parts = s.split(".");
+        s = Number(parts[0]).toLocaleString("en-US") + (parts[1] ? "." + parts[1] : "");
+      }
+      s = trimUsdtZeros(s, minDp || 0);
+      return (neg ? "-" : "") + s;
+    }
+    // 금액(투자금·매수/매도 금액·수수료·출금비): 1 USDT 이상은 소수 2자리 중심
+    function fmtUsdtAmt(n) {
+      const v = Number(n);
+      if (!isFinite(v)) return "-";
+      const a = Math.abs(v);
+      let s;
+      if (a >= 1000) s = a.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      else if (a >= 1) s = a.toFixed(2);
+      else if (a >= 0.01) s = trimUsdtZeros(a.toFixed(4), 2);
+      else if (a > 0) s = trimUsdtZeros(a.toFixed(Math.min(16, usdtAdaptiveDp(a))), 2);
+      else s = "0.00";
+      return `${v < 0 ? "-" : ""}${s} USDT`;
+    }
+    // 코인 단가(호가·매수 상한·매도 하한)
+    function fmtUsdtPrice(n) {
+      const v = Number(n);
+      if (!isFinite(v) || v <= 0) return "-";
+      return `${fmtUsdtNum(v, 0)} USDT`;
+    }
+    // 순수익(+/- 부호 포함)
+    function fmtUsdtProfit(n) {
+      const v = Number(n);
+      if (!isFinite(v)) return "-";
+      const a = Math.abs(v);
+      let s;
+      if (a >= 1000) s = a.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      else if (a >= 1) s = a.toFixed(2);
+      else if (a >= 0.01) s = trimUsdtZeros(a.toFixed(4), 2);
+      else if (a > 0) s = trimUsdtZeros(a.toFixed(Math.min(12, usdtAdaptiveDp(a))), 2);
+      else s = "0.00";
+      return `${v > 0 ? "+" : (v < 0 ? "-" : "")}${s} USDT`;
+    }
+    // 해외↔해외(양쪽 다 해외 거래소) 경로인지
+    function isGlobalPair(r) {
+      if (!r) return false;
+      if (r.isGlobalOnly) return true;
+      return Boolean(r.buy && r.sell && r.buy.isGlobal && r.sell.isGlobal);
+    }
+    function isGlobalExPair(buyEx, sellEx) {
+      const exMap = dataState.exchanges || {};
+      return exMap[buyEx]?.region === "GLOBAL" && exMap[sellEx]?.region === "GLOBAL";
+    }
+    // ---------- 김프 구간(해외 매수 → 국내 매도) 코인대여 종목 표시 ----------
+    // 국내 매도 거래소의 코인대여 지원 목록은 백엔드가 내려준다.
+    // /api/load·/api/prices는 {ex: info} 딕셔너리를 그대로, /api/lending_coins는 {exchanges: {ex: info}}로
+    // 주므로 두 모양을 모두 읽는다.
+    const LENDING_SET_CACHE = {};
+    function lendingInfoFor(ex) {
+      const ld = dataState.lending;
+      const exs = (ld && ld.exchanges) ? ld.exchanges : ld;
+      return (exs && exs[ex]) || null;
+    }
+    function lendingSymbolSet(ex) {
+      const info = lendingInfoFor(ex);
+      if (!info) return null;
+      const sig = `${info.basis || ""}|${info.count || 0}|${info.source || ""}`;
+      if (LENDING_SET_CACHE[ex] && LENDING_SET_CACHE[ex].sig === sig) return LENDING_SET_CACHE[ex].set;
+      const set = new Set((info.symbols || []).map((s) => String(s).toUpperCase()));
+      LENDING_SET_CACHE[ex] = { sig, set };
+      return set;
+    }
+    function isKimchiRouteEx(buyEx, sellEx) {
+      const exMap = dataState.exchanges || {};
+      return exMap[buyEx]?.region === "GLOBAL" && Boolean(exMap[sellEx]) && exMap[sellEx].region !== "GLOBAL";
+    }
+    function lendingBadgeHtml(buyEx, sellEx, sym) {
+      if (!isKimchiRouteEx(buyEx, sellEx)) return "";
+      const info = lendingInfoFor(sellEx);
+      if (!info) return "";
+      const exName = info.name || dataState.exchanges?.[sellEx]?.name || sellEx;
+      const basis = info.basis || "";
+      const detail = info.detail ? ` · ${info.detail}` : "";
+      if (info.has_service === false || info.status === "none") {
+        return `<span class="tag lend-tag lend-none" title="${escapeHtml(`${exName} · 코인대여 서비스 없음 · ${basis}${detail}`)}">대여 없음</span>`;
+      }
+      if (info.status !== "ok") {
+        return `<span class="tag lend-tag lend-none" title="${escapeHtml(`${exName} · 코인대여 목록 확인 불가${detail}`)}">대여 미확인</span>`;
+      }
+      const set = lendingSymbolSet(sellEx);
+      const symU = String(sym || "").toUpperCase();
+      const svc = info.service || "코인대여";
+      const count = info.count || (info.symbols || []).length;
+      if (set && set.has(symU)) {
+        const title = `${exName} · ${svc} 대여 종목 (대여 ${count}종) · ${basis}${detail}`;
+        return `<span class="tag lend-tag lend-ok" title="${escapeHtml(title)}">🏦 코인대여 가능</span>`;
+      }
+      const title = `${exName} · ${svc} 대여 미지원 종목 (대여 ${count}종) · ${basis}${detail}`;
+      return `<span class="tag lend-tag lend-no" title="${escapeHtml(title)}">대여 미지원</span>`;
+    }
+    function usdtConvSafe() {
+      const c = getConvRates();
+      return { ask: c.ask > 0 ? c.ask : 1, bid: c.bid > 0 ? c.bid : 1 };
+    }
+    // 해외↔해외 경로의 순수익(USDT): 실질 매칭 원본 USDT 값 우선, 없으면 현재 업비트 USDT로 환산
+    function routeNetUsdt(r) {
+      const conv = usdtConvSafe();
+      const m = r && r.matched;
+      if (m && m.netProfitUsdt !== undefined && m.netProfitUsdt !== null && isFinite(Number(m.netProfitUsdt))) return Number(m.netProfitUsdt);
+      const krw = m ? Number(m.netProfitKrw || 0) : Number((r && r.effectiveNetKrw) || (r && r.netKrw) || 0);
+      return krw / conv.ask;
+    }
+    // 해외↔해외 순수익률(%): USDT 손익 ÷ USDT 매수금액 (내부 정렬·필터는 기존 원화 순수익 기준 그대로)
+    function routeRoiUsdt(r) {
+      const m = r && r.matched;
+      if (m && m.netProfitUsdt !== undefined && m.netProfitUsdt !== null && Number(m.totalBuyUsdt) > 0 && isFinite(Number(m.netProfitUsdt))) {
+        return (Number(m.netProfitUsdt) / Number(m.totalBuyUsdt)) * 100;
+      }
+      return m ? Number(m.netRoiPct || 0) : Number((r && r.netPct) || 0);
+    }
+    // 해외↔해외 경로의 출금비(USDT): 실질 매칭 원본 USDT 값 우선
+    function routeWdFeeUsdt(r) {
+      const conv = usdtConvSafe();
+      const m = r && r.matched;
+      if (m && m.fixedWdUsdt !== undefined && m.fixedWdUsdt !== null && isFinite(Number(m.fixedWdUsdt))) return Number(m.fixedWdUsdt);
+      if (r && r.wdFeeCoin !== null && r.wdFeeCoin !== undefined && r.buy && Number(r.buy.rawAsk) > 0) return Number(r.wdFeeCoin) * Number(r.buy.rawAsk);
+      return Number((r && r.wdKrw) || 0) / conv.ask;
+    }
+
     function getConvRates() {
       const u = dataState.markets?.upbit?.USDT;
       const fx = dataState.fx || 1340;
@@ -1179,7 +1889,70 @@
       return { ask: fx, bid: fx };
     }
 
+    function routeStateKey() {
+      return [
+        dataVersion, goVersion, chainsVersion, depthRevision, depthTag(),
+        mode, minPct, minKrw, liqOnly ? 1 : 0, dwOnly ? 1 : 0, verOnly ? 1 : 0, noOutlier ? 1 : 0,
+        basis, search, amount,
+        buyExSel.join(","), sellExSel.join(","),
+        [...hiddenSet].join(","), [...hiddenSymSet].join(","), [...favSet].join(","),
+      ].join("|");
+    }
+
     function computeRoutes() {
+      const key = routeStateKey();
+      if (routeMemoVal && routeMemoKey === key) return routeMemoVal;
+      const res = computeRoutesCore();
+      routeMemoKey = key;
+      routeMemoVal = res;
+      return res;
+    }
+
+    // 실질 호가를 계산할 후보 24쌍은 이 시세 세대·필터 조건에서 한 번 정하면 그대로 유지한다.
+    // (실질 결과로 순위를 다시 매겨 후보를 바꾸면, 수익이 없는 후보가 빠질 때마다 새 후보가 들어와
+    //  depth_batch가 끝없이 이어지고 목록이 늦게 뜨므로 후보 집합을 고정한다.)
+    function candidateKeyNow() {
+      return [
+        dataVersion, depthEpoch, mode, minPct, minKrw,
+        liqOnly ? 1 : 0, dwOnly ? 1 : 0, verOnly ? 1 : 0, noOutlier ? 1 : 0,
+        basis, search, amount,
+        buyExSel.join(","), sellExSel.join(","),
+        [...hiddenSet].join(","), [...hiddenSymSet].join(","), [...favSet].join(","),
+      ].join("|");
+    }
+
+    function pickDepthCandidates(routes) {
+      const key = candidateKeyNow();
+      if (key === depthCandidateKey && depthCandidateRoutes.length) return depthCandidateRoutes;
+      depthCandidateKey = key;
+      if (!routes || !routes.length) {
+        depthCandidateRoutes = [];
+        return depthCandidateRoutes;
+      }
+      // 🌍 해외 전용 알트는 백엔드가 실제 오더북으로 이미 검증해 바로 확정 결과를 주므로
+      // 기존 472종 후보 40쌍 몫(depth_batch)에서 빼고, 그 결과는 그대로 목록에 합친다.
+      const pool = routes.filter((r) => !r.isGlobalOnlyExtra).sort((a, b) => {
+        const am = a.matched ? 1 : 0;
+        const bm = b.matched ? 1 : 0;
+        if (bm !== am) return bm - am;
+        if (b.netKrw !== a.netKrw) return b.netKrw - a.netKrw;
+        return b.netPct - a.netPct;
+      });
+      const exMap = dataState.exchanges || {};
+      const isUnverifiedEx = (ex) => ex !== "bingx" && exMap[ex]?.verified_dw === false;
+      // 검증 거래소 경로를 먼저 DEPTH_VERIFIED_QUOTA쌍까지 채우고(검증거래소만 ON일 때와 같은 후보),
+      // 입출금 미확인 거래소 경로는 추가 슬롯(DEPTH_UNVERIFIED_QUOTA)에만 붙인다.
+      // 그래야 검증거래소만 OFF가 ON의 카드 집합을 항상 포함한다(ON 건수 ≤ OFF 건수).
+      const verifiedPool = pool.filter((r) => !isUnverifiedEx(r.buy.ex) && !isUnverifiedEx(r.sell.ex));
+      const unverifiedPool = pool.filter((r) => isUnverifiedEx(r.buy.ex) || isUnverifiedEx(r.sell.ex));
+      const picked = verifiedPool.slice(0, DEPTH_VERIFIED_QUOTA);
+      const extraRoom = Math.max(0, DEPTH_CANDIDATE_LIMIT - picked.length);
+      picked.push(...unverifiedPool.slice(0, Math.min(DEPTH_UNVERIFIED_QUOTA, extraRoom)));
+      depthCandidateRoutes = picked;
+      return depthCandidateRoutes;
+    }
+
+    function computeRoutesCore() {
       const exMap = dataState.exchanges || {};
       const mkts = dataState.markets || {};
       const hints = dataState.network_hints || {};
@@ -1198,14 +1971,17 @@
         const available = [];
         exKeys.forEach((ex) => {
           const item = mkts[ex]?.[sym];
-          if (!item || !item[0] || !item[1]) return;
-          const rawAsk = item[0];
-          const rawBid = item[1];
+          if (!item) return;
+          // 고팍스 재개 직후처럼 매수·매도 호가가 한쪽만 있는 행(없는 쪽 0)도 그 방향으로만 계산한다
+          const rawAsk = Number(item[0]) > 0 ? Number(item[0]) : 0;
+          const rawBid = Number(item[1]) > 0 ? Number(item[1]) : 0;
+          if (!rawAsk && !rawBid) return;
           const vol = item[2] || 0;
           const depOk = item[3] !== undefined ? item[3] : 1;
           const wdOk = item[4] !== undefined ? item[4] : 1;
           const wdFeeCoin = item[5] !== undefined ? item[5] : null;
-          if (liqOnly && vol < 1) return;
+          // 고팍스는 거래 재개 초기라 24시간 거래대금이 0이어도 실제 호가가 있으면 노출한다
+          if (liqOnly && vol < 1 && ex !== "gopax") return;
           const isGlobal = exMap[ex]?.region === "GLOBAL";
           const buyKrw = isGlobal ? rawAsk * conv.ask : rawAsk;
           const sellKrw = isGlobal ? rawBid * conv.bid : rawBid;
@@ -1218,6 +1994,8 @@
             if (i === j) continue;
             const buy = available[i];
             const sell = available[j];
+            // 매수 거래소는 매도호가(ask>0), 매도 거래소는 매수호가(bid>0)가 있어야 그 방향을 계산할 수 있다
+            if (!(buy.buyKrw > 0) || !(sell.sellKrw > 0)) continue;
             if (buyExSet.size && !buyExSet.has(buy.ex)) continue;
             if (sellExSet.size && !sellExSet.has(sell.ex)) continue;
             const pairKey = `${sym}|${buy.ex}|${sell.ex}`;
@@ -1285,8 +2063,8 @@
             const netKrw = Math.round((amount * netPct) / 100);
             if (!isFavMode && netKrw <= 0) continue;
             if (!isFavMode && netKrw < minKrw) continue;
-            const cachedM = depthCache[`${sym}|${buy.ex}|${sell.ex}`];
-            const hasRealMatch = cachedM && !cachedM.noBook;
+            const cachedM = getFinalMatch(`${sym}|${buy.ex}|${sell.ex}`);
+            const hasRealMatch = Boolean(cachedM);
             const effectiveNetKrw = hasRealMatch ? cachedM.netProfitKrw : netKrw;
             const effectiveNetPct = hasRealMatch ? cachedM.netRoiPct : netPct;
             if (!isFavMode && hasRealMatch) {
@@ -1321,6 +2099,128 @@
         }
       });
 
+      // 🌍 해외 전용 알트(해외 5개 거래소 전체 USDT 교집합, 국내 472종 외) — 백엔드가 실제 오더북으로
+      // 검증한 결과를 기존 해외↔해외 결과와 중복 없이 합친다(해외 전용 배지 표시).
+      if (mode === "global_only" && goData && Array.isArray(goData.items)) {
+        const goParams = goData.params || {};
+        const paramsMatch = Math.round(Number(goParams.amount_krw || 0)) === Math.round(amount)
+          && Number(goParams.outlier_pct || 0) === (noOutlier ? 15 : 30);
+        if (paramsMatch) {
+          const krSymSet = new Set();
+          exKeys.forEach((ex) => Object.keys(mkts[ex] || {}).forEach((s) => krSymSet.add(s)));
+          const existingKeys = new Set(routes.map((r) => `${r.sym}|${r.buy.ex}|${r.sell.ex}`));
+          const isUnverExtra = (ex) => ex !== "bingx" && exMap[ex]?.verified_dw === false;
+          const tagNowGo = depthTag();
+          for (const it of goData.items) {
+            const sym = String(it.sym || "").toUpperCase();
+            if (!sym || krSymSet.has(sym)) continue; // 기존 472종과 중복 방지
+            const buyEx = String(it.buy_ex || "").toLowerCase();
+            const sellEx = String(it.sell_ex || "").toLowerCase();
+            if (!exMap[buyEx] || !exMap[sellEx]) continue;
+            if (search && !sym.toLowerCase().includes(search.trim().toLowerCase())) continue;
+            if (buyExSet.size && !buyExSet.has(buyEx)) continue;
+            if (sellExSet.size && !sellExSet.has(sellEx)) continue;
+            const key = `${sym}|${buyEx}|${sellEx}`;
+            if (existingKeys.has(key)) continue;
+            if (hiddenSymSet.has(sym) || hiddenSet.has(key)) continue;
+            if (verOnly && (isUnverExtra(buyEx) || isUnverExtra(sellEx))) continue;
+            if (liqOnly && Number(it.min_vol || 0) < 1) continue;
+            if (noOutlier && Number(it.gross_pct || 0) >= 15.0) continue;
+            const m = it.matched;
+            if (!m || !(Number(m.netProfitKrw) > 0)) continue;
+            if (Number(m.netProfitKrw) < minKrw) continue;
+            if (Number(m.netRoiPct) < minPct) continue;
+            const convGo = usdtConvSafe();
+            const matched = {
+              noBook: false,
+              totalQty: Number(m.totalQty || 0),
+              totalBuyKrw: Number(m.totalBuyKrw || 0),
+              totalSellKrw: Number(m.totalSellKrw || 0),
+              fixedWdKrw: Number(m.fixedWdKrw || 0),
+              netProfitKrw: Number(m.netProfitKrw || 0),
+              netRoiPct: Number(m.netRoiPct || 0),
+              isFullCap: Boolean(m.isFullCap),
+              maxMatchedAskIdx: m.maxMatchedAskIdx,
+              maxMatchedBidIdx: m.maxMatchedBidIdx,
+              ticksBuy: Number(m.ticksBuy || 0),
+              ticksSell: Number(m.ticksSell || 0),
+              maxBuyText: fmtLimitPrice(Number(m.maxBuyRaw), Number(m.maxBuyKrw), true),
+              minSellText: fmtLimitPrice(Number(m.minSellRaw), Number(m.minSellKrw), true),
+              // 해외↔해외 USDT 원본 값(백엔드 신버전은 그대로, 구버전 캐시는 업비트 USDT로 환산)
+              maxBuyRaw: m.maxBuyRaw !== undefined && m.maxBuyRaw !== null ? Number(m.maxBuyRaw) : null,
+              minSellRaw: m.minSellRaw !== undefined && m.minSellRaw !== null ? Number(m.minSellRaw) : null,
+              maxBuyKrw: Number(m.maxBuyKrw || 0),
+              minSellKrw: Number(m.minSellKrw || 0),
+              totalBuyUsdt: m.totalBuyUsdt !== undefined && m.totalBuyUsdt !== null ? Number(m.totalBuyUsdt) : Number(m.totalBuyKrw || 0) / convGo.ask,
+              totalSellUsdt: m.totalSellUsdt !== undefined && m.totalSellUsdt !== null ? Number(m.totalSellUsdt) : Number(m.totalSellKrw || 0) / convGo.bid,
+              feeUsdt: m.feeUsdt !== undefined && m.feeUsdt !== null ? Number(m.feeUsdt) : null,
+              fixedWdUsdt: m.fixedWdUsdt !== undefined && m.fixedWdUsdt !== null ? Number(m.fixedWdUsdt) : Number(m.fixedWdKrw || 0) / convGo.ask,
+              netProfitUsdt: m.netProfitUsdt !== undefined && m.netProfitUsdt !== null ? Number(m.netProfitUsdt) : Number(m.netProfitKrw || 0) / convGo.ask,
+            };
+            const prevM = depthCache[key];
+            if (!prevM || prevM.netProfitKrw !== matched.netProfitKrw || depthCacheTag[key] !== tagNowGo) {
+              depthCache[key] = matched;
+              depthCacheTag[key] = tagNowGo;
+              depthSig[key] = `${Number(it.buy_krw).toFixed(4)}|${Number(it.sell_krw).toFixed(4)}`;
+              depthAt[key] = Date.now();
+            }
+            const hint = Array.isArray(it.hint) ? it.hint : [sym + " 네트워크", "~1~3분", 500];
+            const wdFeeCoin = (it.wd_fee_coin !== null && it.wd_fee_coin !== undefined) ? Number(it.wd_fee_coin) : null;
+            const buy = {
+              ex: buyEx,
+              rawAsk: Number(it.buy_ask || 0),
+              rawBid: 0,
+              buyKrw: Number(it.buy_krw || 0),
+              sellKrw: 0,
+              vol: Number(it.buy_vol || 0),
+              depOk: it.buy_dep_ok === false ? 0 : 1,
+              wdOk: it.buy_wd_ok === false ? 0 : 1,
+              wdFeeCoin,
+              isGlobal: true,
+            };
+            const sell = {
+              ex: sellEx,
+              rawAsk: 0,
+              rawBid: Number(it.sell_bid || 0),
+              buyKrw: 0,
+              sellKrw: Number(it.sell_krw || 0),
+              vol: Number(it.sell_vol || 0),
+              depOk: it.sell_dep_ok === false ? 0 : 1,
+              wdOk: it.sell_wd_ok === false ? 0 : 1,
+              wdFeeCoin: null,
+              isGlobal: true,
+            };
+            routes.push({
+              sym,
+              buy,
+              sell,
+              isCross: false,
+              isGlobalOnly: true,
+              isGlobalOnlyExtra: true,
+              goNetStatus: it.net_status || "unconfirmed",
+              goCommonNets: Array.isArray(it.common_nets) ? it.common_nets : [],
+              goWarn: it.network_warn || "",
+              goEvidence: it.identity_evidence || "",
+              isBlocked: it.buy_wd_ok === false || it.sell_dep_ok === false,
+              isBithumbWd: false,
+              grossPct: Number(it.gross_pct || 0),
+              netPct: Number(it.net_pct_est || 0),
+              netKrw: matched.netProfitKrw,
+              matched,
+              effectiveNetKrw: matched.netProfitKrw,
+              effectiveNetPct: matched.netRoiPct,
+              tier: 2,
+              wdFeeCoin,
+              wdKrw: Number(it.wd_fee_krw !== undefined ? it.wd_fee_krw : matched.fixedWdKrw),
+              wdFeeSource: it.wd_fee_source || (wdFeeCoin !== null ? "api" : "estimate"),
+              minVol: Number(it.min_vol || 0),
+              hint,
+            });
+            existingKeys.add(key);
+          }
+        }
+      }
+
       routes.sort((a, b) => {
         if (b.tier !== a.tier) return b.tier - a.tier;
         if (b.effectiveNetKrw !== a.effectiveNetKrw) {
@@ -1329,6 +2229,80 @@
         return b.effectiveNetPct - a.effectiveNetPct;
       });
       return { routes, blockedCount };
+    }
+
+    // 평균 블록 타임(초) — 예상 입금 반영 시간(컨펌수 × 블록타임) 추정 기준
+    const CHAIN_BLOCK_SEC = {
+      BTC: 600, ETH: 12, BSC: 3, TRX: 3, SOL: 0.4,
+      XRP: 4, XLM: 5, ALGO: 3.3, ATOM: 6, HBAR: 2, NEAR: 1, SUI: 0.5, APT: 1, SEI: 0.4, TON: 5,
+      ARB: 1.5, OP: 2, BASE: 2, POL: 2, MATIC: 2, AVAX: 2, FTM: 1.5, LINEA: 2, ZK: 2, ZKSYNC: 2, SCROLL: 2, KAIA: 1, KLAY: 1,
+      LTC: 150, BCH: 600, DOGE: 60, ETC: 13, ADA: 20, DOT: 6, EOS: 0.5, WAX: 0.5, A: 0.5, XTZ: 15, FIL: 30, STX: 600,
+    };
+    function depositEtaText(sec) {
+      if (!isFinite(sec) || sec < 0) return "";
+      if (sec < 60) return "약 30초 내외";
+      const mins = Math.max(1, Math.round(sec / 60));
+      if (mins < 60) return `약 ${mins}분`;
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return m ? `약 ${h}시간 ${m}분` : `약 ${h}시간`;
+    }
+    function depositEtaRange(minSec, maxSec) {
+      const a = depositEtaText(minSec);
+      const b = depositEtaText(maxSec);
+      if (a === b) return a;
+      if (minSec < 60) return `약 30초~${b.replace(/^약 /, "")}`;
+      const am = Math.max(1, Math.round(minSec / 60));
+      const bm = Math.max(1, Math.round(maxSec / 60));
+      if (am < 60 && bm < 60) return `약 ${am}~${bm}분`;
+      return `약 ${a.replace(/^약 /, "")}~${b.replace(/^약 /, "")}`;
+    }
+    // 매도 거래소의 네트워크별 컨펌수와 공통 네트워크로 예상 입금 반영 시간을 계산한다.
+    // 모르는 체인은 컨펌 횟수만 "속도 미확인"으로 보여 준다.
+    function depositEtaInfo(sellConfMap, commonNets) {
+      if (!sellConfMap) return null;
+      const eta = [];
+      const unknown = [];
+      const addOne = (n, conf) => {
+        const num = Number(conf);
+        if (!isFinite(num) || num < 0) return;
+        const bt = CHAIN_BLOCK_SEC[n];
+        if (bt != null) eta.push({ n, conf: num, bt, sec: num * bt });
+        else unknown.push({ n, conf: num });
+      };
+      let hasNetConf = false;
+      if (commonNets && commonNets.length) {
+        commonNets.forEach((n) => {
+          if (sellConfMap[n] != null) { hasNetConf = true; addOne(n, sellConfMap[n]); }
+        });
+      }
+      if (!hasNetConf && sellConfMap.DEFAULT != null) {
+        if (commonNets && commonNets.length) commonNets.forEach((n) => addOne(n, sellConfMap.DEFAULT));
+        else unknown.push({ n: "", conf: Number(sellConfMap.DEFAULT) });
+      }
+      if (!eta.length && !unknown.length) {
+        Object.keys(sellConfMap).forEach((k) => {
+          if (k === "DEFAULT" || sellConfMap[k] == null) return;
+          addOne(k, sellConfMap[k]);
+        });
+      }
+      if (!eta.length && !unknown.length) return null;
+      let text = "";
+      let basis = "";
+      if (eta.length) {
+        const secs = eta.map((x) => x.sec);
+        text = `입금 ${depositEtaRange(Math.min(...secs), Math.max(...secs))}`;
+        basis = eta.map((x) => `${x.n} ${x.conf}컨펌 × ${x.bt}초`).join(" · ") + " 기준";
+      }
+      if (unknown.length) {
+        const counts = unknown.map((x) => x.conf);
+        const umn = Math.min(...counts), umx = Math.max(...counts);
+        const uTxt = `컨펌 ${umn === umx ? umn : `${umn}~${umx}`}회(속도 미확인)`;
+        text = text ? `${text} · ${uTxt}` : uTxt;
+        const uBasis = unknown.map((x) => `${x.n ? x.n + " " : ""}${x.conf}회(속도 미확인)`).join(", ");
+        basis = basis ? `${basis} / ${uBasis}` : uBasis;
+      }
+      return { text, title: `${basis}, 거래소 내부 반영 시간 제외 추정치` };
     }
 
     function render() {
@@ -1341,8 +2315,7 @@
         document.getElementById("usdtPrem").textContent = `공식 환율 대비 ${prem >= 0 ? "+" : ""}${prem.toFixed(2)}%`;
       }
       document.getElementById("fxPrice").textContent = fx ? fx.toLocaleString("ko-KR") + "원" : "-";
-      document.getElementById("basisNote").textContent =
-        basis === "upbit_usdt" ? "해외 시세 × 업비트 USDT 적용 중" : "해외 시세 × 공식 환율 적용 중";
+      document.getElementById("basisNote").textContent = "해외 시세 × 업비트 USDT 적용 중";
 
       const unitBtn = document.getElementById("amtUnitBtn");
       unitBtn.textContent = amtUnit === "usdt" ? "테더(USDT)" : "원화(KRW)";
@@ -1350,36 +2323,21 @@
 
       const amtInput = document.getElementById("amountInput");
       const convHint = document.getElementById("amtConvHint");
-      const amtChipsEl = document.getElementById("amountChips");
+      const amtFocused = document.activeElement === amtInput;
       if (amtUnit === "usdt") {
         amtInput.min = "10";
         amtInput.step = "100";
-        amtInput.value = amountUsdt;
+        if (!amtFocused) amtInput.value = amountUsdt;
         convHint.style.display = "inline";
         convHint.textContent = `≈ ${amount.toLocaleString("ko-KR")}원`;
-        const usdtPresets = [500, 1000, 5000, 10000];
-        amtChipsEl.innerHTML = usdtPresets
-          .map((u) => `<button class="chip ${amountUsdt === u ? "on" : ""}" data-amt="${u}" type="button">${u.toLocaleString("ko-KR")}U</button>`)
-          .join("");
       } else {
         amtInput.min = "100000";
         amtInput.step = "100000";
-        amtInput.value = amountKrw;
+        if (!amtFocused) amtInput.value = amountKrw;
         convHint.style.display = "none";
-        const krwPresets = [
-          [1000000, "100만"],
-          [5000000, "500만"],
-          [10000000, "1,000만"],
-          [30000000, "3,000만"],
-        ];
-        amtChipsEl.innerHTML = krwPresets
-          .map(([v, label]) => `<button class="chip ${amountKrw === v ? "on" : ""}" data-amt="${v}" type="button">${label}</button>`)
-          .join("");
       }
-      document.getElementById("searchInput").value = search;
-      document.querySelectorAll("#minPctChips .chip").forEach((c) => {
-        c.classList.toggle("on", Number(c.dataset.pct) === minPct);
-      });
+      const searchInput = document.getElementById("searchInput");
+      if (document.activeElement !== searchInput) searchInput.value = search;
       document.querySelectorAll("#minKrwChips .chip").forEach((c) => {
         c.classList.toggle("on", Number(c.dataset.krw) === minKrw);
       });
@@ -1389,46 +2347,48 @@
       updateFavsTabLabel();
       updateLogsTabLabel();
       renderExFilterUI();
-      const liqBtn = document.getElementById("liqBtn");
-      liqBtn.classList.toggle("on", liqOnly);
-      liqBtn.textContent = liqOnly ? "거래대금 1억+만 보기 ✓" : "전체 유동성 보기";
-
-      const dwBtn = document.getElementById("dwBtn");
-      dwBtn.classList.toggle("on", dwOnly);
-      dwBtn.textContent = dwOnly ? "입출금 가능만 ✓" : "입출금 중단 포함";
-
-      const verBtn = document.getElementById("verBtn");
-      verBtn.classList.toggle("on", verOnly);
-      verBtn.textContent = verOnly ? "입출금 검증 거래소만 ✓" : "미확인 포함(OKX등)";
-
-      const outBtn = document.getElementById("outBtn");
-      outBtn.classList.toggle("on", noOutlier);
-      outBtn.textContent = noOutlier ? "15%+ 이상치 제외 ✓" : "이상치(동명이인) 포함";
-
-      const basisBtn = document.getElementById("basisBtn");
-      basisBtn.classList.toggle("on", basis === "upbit_usdt");
-      basisBtn.textContent = basis === "upbit_usdt" ? "환산: 업비트 USDT ✓" : "환산: 공식 환율";
+      renderMutedExUI();
+      updateFetchedAtLabel();
+      const setToggleChip = (id, on) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.classList.toggle("on", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        const stateEl = btn.querySelector(".tg-state");
+        if (stateEl) stateEl.textContent = on ? "ON" : "OFF";
+      };
+      setToggleChip("liqBtn", liqOnly);
+      setToggleChip("dwBtn", dwOnly);
+      setToggleChip("verBtn", verOnly);
+      setToggleChip("outBtn", noOutlier);
 
       const board = document.getElementById("board");
       if (mode === "logs30k") {
-        const minLogKrw = Math.max(0, Number(logsMinMan) || 0) * 10000;
-        const filteredLogs = logs30k.filter((it) => Number(it.net_profit_krw) >= minLogKrw);
-        document.getElementById("oppCount").textContent = `기록 ${filteredLogs.length}건` + (minLogKrw > 0 ? ` (전체 ${logs30k.length}건)` : "");
-        document.getElementById("statusLine").textContent = `실질 순이익 30,000원 이상 포착 기록 (최근 100건 보관)`;
+        const minLogKrw = Math.max(0, Number(logsMinKrw) || 0);
+        const pinnedCount = logs30k.filter((it) => Number(it.pinned) === 1).length;
+        const filteredLogs = logs30k.filter((it) => (!logsPinnedOnly || Number(it.pinned) === 1) && Number(it.net_profit_krw) >= minLogKrw);
+        document.getElementById("oppCount").textContent = `표시 ${filteredLogs.length}건 / 전체 ${logs30k.length}건${pinnedCount ? ` · ⭐ ${pinnedCount}건` : ""}`;
+        document.getElementById("statusLine").textContent = `화면에 뜬 카드 전부 기록 · 실질 순수익 0원 초과 · 최근 300건 보관 · 6시간 보관 · ⭐ 고정 제외 · 같은 경로 10분 내 최고 수익으로 합침`;
         const exMap = dataState.exchanges || {};
-        const manPresets = [0, 3, 4, 5, 6, 7, 10, 15];
+        const logChipPresets = [0, 10000, 30000, 50000, 100000];
+        const logChipLabel = (k) => (k === 0 ? "전체" : `${k / 10000}만원+`);
+        // 10초 자동갱신으로 다시 그려도 입력 중인 필터 칸의 포커스·입력값은 그대로 둔다
+        const prevKrwInput = document.getElementById("logsMinKrwInput");
+        const krwInputFocused = Boolean(prevKrwInput && document.activeElement === prevKrwInput);
+        const krwInputDraft = krwInputFocused ? prevKrwInput.value : "";
         const filterBarHtml = `
           <div style="background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px;display:grid;gap:8px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <span style="font-size:12px;font-weight:700;color:var(--muted);">순이익 필터 (만원 단위)</span>
+              <span style="font-size:12px;font-weight:700;color:var(--muted);">순수익 필터</span>
               <div style="display:flex;align-items:center;gap:6px;">
-                <input id="logsManInput" type="number" min="0" step="1" value="${logsMinMan}" style="width:64px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font-size:12px;font-weight:700;text-align:right;" />
-                <span style="font-size:12px;color:var(--muted);">만원 이상</span>
+                <input id="logsMinKrwInput" class="input mono" type="number" min="0" step="1000" inputmode="numeric" placeholder="직접 입력" value="${krwInputFocused ? escapeHtml(krwInputDraft) : (minLogKrw > 0 ? String(minLogKrw) : "")}" style="width:96px;padding:4px 8px;font-size:12px;font-weight:700;text-align:right;" />
+                <span style="font-size:12px;color:var(--muted);">원 이상</span>
                 <button class="btn" id="clearLogs30kBtn" type="button" ${!logs30k.length ? "disabled" : ""} style="padding:5px 10px;font-size:12px;font-weight:700;margin-left:4px;color:var(--red);border-color:rgba(239,68,68,.35);${!logs30k.length ? "opacity:.4;" : ""}">전체삭제</button>
               </div>
             </div>
-            <div class="chip-strip" id="logsManChips">
-              ${manPresets.map((m) => `<button class="chip ${logsMinMan === m ? "on" : ""}" data-man="${m}" type="button">${m === 0 ? "전체" : m + "만원+"}</button>`).join("")}
+            <div class="chip-strip" id="logsKrwChips">
+              ${logChipPresets.map((k) => `<button class="chip ${minLogKrw === k ? "on" : ""}" data-krw="${k}" type="button">${logChipLabel(k)}</button>`).join("")}
+              <button class="chip ${logsPinnedOnly ? "on" : ""}" id="logsPinnedOnlyChip" type="button" title="즐겨찾기(⭐)한 기록만 보기">⭐ 즐겨찾기만</button>
             </div>
             ${pendingClearAllLogs && logs30k.length ? `
               <div style="margin-top:2px;padding-top:8px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -1439,46 +2399,64 @@
                 </div>
               </div>` : ""}
           </div>`;
+        const logsTopBar = `<div class="board-topbar">${logsEntryButtonHtml()}</div>`;
 
         if (!logs30k.length) {
-          board.innerHTML = filterBarHtml + `<div class="empty">아직 기록된 3만원 이상 실질 순이익 구간이 없어요.<br/>시세 조회 중 3만원+ 구간이 잡히면 자동으로 여기에 남아요.</div>`;
+          board.innerHTML = logsTopBar + filterBarHtml + `<div class="empty">아직 기록이 없어요.<br/>화면 목록에 뜬 카드는 순수익이 적어도 전부 자동으로 여기에 남아요.</div>`;
         } else if (!filteredLogs.length) {
-          board.innerHTML = filterBarHtml + `<div class="empty">${logsMinMan}만원 이상인 기록이 아직 없어요. (전체 ${logs30k.length}건)</div>`;
+          board.innerHTML = logsTopBar + filterBarHtml + (logsPinnedOnly && !pinnedCount
+            ? `<div class="empty">⭐ 즐겨찾기한 기록이 없어요.<br/>기록 카드의 ☆를 누르면 6시간이 지나도 남아요. (전체 ${logs30k.length}건)</div>`
+            : `<div class="empty">${Number(minLogKrw).toLocaleString("ko-KR")}원 이상인 기록이 없어요.<br/>필터를 낮추거나 ‘전체’를 눌러 보세요. (전체 ${logs30k.length}건)</div>`);
         } else {
-          board.innerHTML = filterBarHtml + `
+          board.innerHTML = logsTopBar + filterBarHtml + `
           <div class="list">${filteredLogs.map((it) => {
             const buyName = exMap[it.buy_ex]?.name || it.buy_ex;
             const sellName = exMap[it.sell_ex]?.name || it.sell_ex;
-            const favKey = `${it.sym}|${it.buy_ex}|${it.sell_ex}`;
-            const isFav = favSet.has(favKey);
+            const isPinned = Number(it.pinned) === 1;
             const isPendingDel = pendingDeleteLogId === Number(it.id);
+            const qty = Number(it.qty) || 0;
+            const buyAvg = Number(it.buy_avg_krw) > 0 ? Number(it.buy_avg_krw) : (qty > 0 ? Number(it.buy_krw) / qty : 0);
+            const sellAvg = Number(it.sell_avg_krw) > 0 ? Number(it.sell_avg_krw) : (qty > 0 ? Number(it.sell_krw) / qty : 0);
+            // 해외↔해외 기록은 저장된 원화 값을 현재 업비트 USDT 시세로 나눠 USDT로 보여 준다(저장 스키마는 그대로 유지)
+            const logConv = usdtConvSafe();
+            const logGlobalPair = isGlobalExPair(it.buy_ex, it.sell_ex);
+            const logLendBadge = lendingBadgeHtml(it.buy_ex, it.sell_ex, it.sym);
+            const logNetTxt = logGlobalPair
+              ? fmtUsdtProfit(Number(it.net_profit_krw) / logConv.ask)
+              : `+${Number(it.net_profit_krw).toLocaleString("ko-KR")}원`;
+            const buyAvgTxt = logGlobalPair ? fmtUsdtPrice(buyAvg / logConv.ask) : fmtLimitPrice(buyAvg);
+            const sellAvgTxt = logGlobalPair ? fmtUsdtPrice(sellAvg / logConv.bid) : fmtLimitPrice(sellAvg);
+            const logMetaTxt = logGlobalPair
+              ? `기준 ${fmtUsdtAmt(Number(it.amount_krw) / logConv.ask)} · ${fmtQtyShort(qty)} ${it.sym} · 매수 ${fmtUsdtAmt(Number(it.buy_krw) / logConv.ask)} → 매도 ${fmtUsdtAmt(Number(it.sell_krw) / logConv.bid)}`
+              : `기준 ${fmtWonShort(it.amount_krw)} · ${fmtQtyShort(qty)} ${it.sym} · 매수 ${fmtWonShort(it.buy_krw)} → 매도 ${fmtWonShort(it.sell_krw)}`;
             return `
               <div class="card clickable" data-log-id="${it.id}" data-sym="${it.sym}" data-buy="${it.buy_ex}" data-sell="${it.sell_ex}" data-info="기록 시점 ${it.seen_at}" style="-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;">
                 <div class="card-top">
                   <div class="coin-badge">
-                    <button class="fav-btn ${isFav ? "on" : ""}" data-fav="${favKey}" type="button" title="즐겨찾기">${isFav ? "★" : "☆"}</button>
+                    <button class="pin-btn ${isPinned ? "on" : ""}" data-pin-id="${it.id}" data-pinned="${isPinned ? 1 : 0}" type="button" title="${isPinned ? "즐겨찾기 해제" : "즐겨찾기 (6시간 자동 삭제에서 제외)"}" aria-label="기록 즐겨찾기">${isPinned ? "★" : "☆"}</button>
                     ${coinLogoHtml(it.sym)}
                     <span class="sym">${it.sym}</span>
+                    ${logLendBadge}
                     <span class="tag kr">${it.seen_at}</span>
                   </div>
                   <div class="profit-box">
-                    <div class="pct mono">+${Number(it.net_profit_krw).toLocaleString("ko-KR")}원</div>
+                    <div class="pct mono">${logNetTxt}</div>
                     <div class="krw-net mono">실질 +${Number(it.net_roi_pct).toFixed(2)}%</div>
                   </div>
                 </div>
                 <div class="route-bar">
                   <div class="ex-side">
                     <div class="ex-name"><span class="ex-role buy">매수</span>${exIcon(it.buy_ex)}<span>${buyName}</span></div>
-                    <div class="ex-price mono">${Number(it.buy_krw).toLocaleString("ko-KR")}원</div>
+                    <div class="ex-price mono">평단 ${buyAvgTxt}</div>
                   </div>
                   <div class="arrow">→</div>
                   <div class="ex-side right">
                     <div class="ex-name">${exIcon(it.sell_ex)}<span>${sellName}</span><span class="ex-role sell">매도</span></div>
-                    <div class="ex-price mono">${Number(it.sell_krw).toLocaleString("ko-KR")}원</div>
+                    <div class="ex-price mono">평단 ${sellAvgTxt}</div>
                   </div>
                 </div>
                 <div class="card-meta">
-                  <span>기준 ${fmtWonShort(it.amount_krw)} · 매칭 ${fmtQtyShort(it.qty)} ${it.sym}</span>
+                  <span>${logMetaTxt}</span>
                   <span class="mono">현재 호가 보기 ›</span>
                 </div>
                 ${isPendingDel ? `
@@ -1493,18 +2471,37 @@
           }).join("")}</div>`;
         }
 
-        document.querySelectorAll("#logsManChips .chip").forEach((c) => {
+        document.querySelectorAll("#logsKrwChips .chip[data-krw]").forEach((c) => {
           c.addEventListener("click", () => {
-            logsMinMan = Number(c.dataset.man) || 0;
+            logsMinKrw = Math.max(0, Number(c.dataset.krw) || 0);
+            saveLogsMinKrw();
             render();
           });
         });
-        const manInput = document.getElementById("logsManInput");
-        if (manInput) {
-          manInput.addEventListener("change", () => {
-            logsMinMan = Math.max(0, Math.floor(Number(manInput.value) || 0));
+        const pinnedOnlyChip = document.getElementById("logsPinnedOnlyChip");
+        if (pinnedOnlyChip) {
+          pinnedOnlyChip.addEventListener("click", () => {
+            logsPinnedOnly = !logsPinnedOnly;
+            saveLogsPinnedOnly();
             render();
           });
+        }
+        const krwInput = document.getElementById("logsMinKrwInput");
+        if (krwInput) {
+          krwInput.addEventListener("change", () => {
+            const v = Math.max(0, Math.floor(Number(krwInput.value) || 0));
+            if (v === minLogKrw) return;
+            logsMinKrw = v;
+            saveLogsMinKrw();
+            render();
+          });
+          krwInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") { e.preventDefault(); krwInput.blur(); }
+          });
+          if (krwInputFocused) {
+            krwInput.focus();
+            try { const n = krwInput.value.length; krwInput.setSelectionRange(n, n); } catch (e) {}
+          }
         }
         const cBtn = document.getElementById("clearLogs30kBtn");
         if (cBtn) {
@@ -1541,8 +2538,9 @@
         board.innerHTML = `
           <div class="tr-grid">
             <div class="tr-card">
-              <h3>🇰🇷 업비트 ↔ 빗썸 · 코빗 · 코인원</h3>
+              <h3>🇰🇷 업비트 ↔ 빗썸 · 코빗 · 코인원 · 고팍스</h3>
               <p><b>VerifyVASP ↔ CODE</b> 트래블룰 연동 완료. 100만원 이상 입출금 시 양쪽 거래소 본인 명의(이름·생년월일·휴대폰)가 일치하면 자동 통과됩니다.</p>
+              <p><b>고팍스</b>는 VerifyVASP로 업비트·빗썸·코빗·코인원과 연동되고, 해외는 <b>바이낸스·OKX·비트겟·게이트</b>만 입출금 가능합니다(엘뱅크·빙엑스·XT 불가). 2026-11-06 서비스 중단 뒤 12-28 일부 입출금·매도 호가만 재개된 상태라, 실제 호가창에 주문이 있는 종목만 방향별로 계산합니다 — <b>고팍스 매도호가(ask) → 다른 거래소 매수호가(bid)</b> 방향은 고팍스에 매도 호가만 있어도, 반대 방향은 고팍스에 매수 호가가 있을 때만 표시됩니다. 24시간 거래대금이 0이어도 실제 호가가 있으면 노출됩니다.</p>
               <p>추천 전송 코인: <b>XRP</b>(~5초), <b>TRX</b>(~1분), <b>SOL</b>(~30초)</p>
             </div>
             <div class="tr-card">
@@ -1559,84 +2557,151 @@
       }
 
       const { routes, blockedCount } = computeRoutes();
-      const readyRoutes = routes.filter((r) => Boolean(depthCache[`${r.sym}|${r.buy.ex}|${r.sell.ex}`]));
-      const topSlice = routes.slice(0, 24);
-      const hasUncachedTop = topSlice.some((r) => !depthCache[`${r.sym}|${r.buy.ex}|${r.sell.ex}`]);
-      const isCalculating = routes.length > 0 && (readyRoutes.length === 0 || (lastListHtml && lastListMode === mode && hasUncachedTop));
+      const tagNow = depthTag();
+      const keyOfRoute = (r) => `${r.sym}|${r.buy.ex}|${r.sell.ex}`;
+      // 실질 호가 매칭 + 수수료·출금비 차감까지 끝나 순수익이 숫자로 확정된 항목만 목록에 넣는다.
+      const readyRoutes = routes.filter((r) => Boolean(getFinalMatch(keyOfRoute(r))));
+      const topSlice = pickDepthCandidates(routes);
+      // 이번 시세 기준으로 아직 실질 호가 계산이 끝나지 않은 상위 후보가 있으면 "계산 중"으로 본다.
+      const pendingTop = topSlice.filter((r) => !isDepthComputed(keyOfRoute(r)));
+      calcPendingTop = pendingTop.length;
+      const hasCompletedList = lastListMode === mode && Boolean(board.querySelector(".list.route-list"));
+      const isCalculating = routes.length > 0 && pendingTop.length > 0;
+      const keepOldList = isCalculating && hasCompletedList;
 
-      document.getElementById("oppCount").textContent = `${dataState.coin_count || 0}종 / ${readyRoutes.length}건`;
-      document.getElementById("statusLine").textContent = `업데이트: ${fetchedAtText} · 공통 코인 ${dataState.coin_count || 0}종 · 입출금 중단 ${blockedCount}건 제외`;
+      const setOppCount = (n) => { document.getElementById("oppCount").textContent = `${dataState.coin_count || 0}종 / ${n}건`; };
+      setOppCount(keepOldList ? lastShownCount : readyRoutes.length);
+      const gopaxRows = Object.values(dataState.markets?.gopax || {});
+      const gopaxAskCnt = gopaxRows.filter((v) => v && Number(v[0]) > 0).length;
+      const gopaxBidCnt = gopaxRows.filter((v) => v && Number(v[1]) > 0).length;
+      const gopaxStatus = !dataState.exchanges?.gopax
+        ? ""
+        : ((gopaxAskCnt || gopaxBidCnt)
+          ? ` · 고팍스 ask ${gopaxAskCnt}종·bid ${gopaxBidCnt}종`
+          : " · 고팍스 거래대기(호가 없음)");
+      document.getElementById("statusLine").textContent = `업데이트: ${fetchedAtText} · 공통 코인 ${dataState.coin_count || 0}종 · 입출금 중단 ${blockedCount}건 제외` + gopaxStatus
+        + (mode === "global_only"
+          ? ` · 🌍 해외 전용 ${goLoading ? "스캔 중..." : (goData ? `${(goData.items || []).length}건` : (goError ? "오류" : "-"))}`
+          : "");
 
       const hiddenCount = hiddenSet.size + hiddenSymSet.size;
-      const hiddenRestoreBar = (mode !== "favs" && hiddenCount > 0)
-        ? `<div style="margin-bottom:8px;display:flex;justify-content:flex-end;"><button class="btn route-hide-reset" type="button" style="padding:4px 10px;font-size:11px;">숨긴 항목 ${hiddenCount}건 복구</button></div>`
-        : "";
+      const boardTopBar = `<div class="board-topbar">`
+        + (mode === "global_only" ? globalOnlyNoteHtml() : "")
+        + ((mode !== "favs" && hiddenCount > 0)
+          ? `<button class="btn route-hide-reset" type="button">숨긴 항목 ${hiddenCount}건 복구</button>`
+          : "")
+        + logsEntryButtonHtml()
+        + `</div>`;
+      const noCandidateText = mode === "favs"
+        ? `<div class="empty">아직 즐겨찾기한 구간이 없어요.<br/>목록 카드의 ☆ 별 모양을 누르면 여기에 모여요.</div>`
+        : `<div class="empty">현재 조건(${[liqOnly ? "거래대금 1억+" : "", dwOnly ? "입출금 가능만" : "", minKrw > 0 ? `순수익금 ${minKrw.toLocaleString("ko-KR")}원+` : ""].filter(Boolean).join(" · ") || "전체"})에 맞는 차익 구간이 없어요.<br/>유동성 필터를 끄거나 순수익금 조건을 낮춰 보세요.`
+          + (mode === "global_only"
+            ? `<br/><br/>🌍 해외 전용 알트: ${goLoading ? "스캔 중..." : (goError ? escapeHtml(goError) : (goData ? `${(goData.items || []).length}건 (전용 후보 ${Number(goData.stats?.global_only_syms) || 0}종)` : "대기"))}`
+            : "")
+          + `</div>`;
+      const showEmptyBoard = (msgHtml) => {
+        lastListHtml = "";
+        lastRenderedBoardHtml = "";
+        lastShownCount = 0;
+        setOppCount(0);
+        board.innerHTML = boardTopBar + msgHtml;
+      };
+      const countNoBookTop = topSlice.filter((r) => {
+        const k = keyOfRoute(r);
+        const m = depthCache[k];
+        return depthCacheTag[k] === tagNow && m && m.noBook;
+      }).length;
 
       if (!routes.length) {
-        if (isRefreshing && lastListHtml && lastListMode === mode) {
-          if (!board.querySelector(".list")) {
-            board.innerHTML = hiddenRestoreBar + lastListHtml;
-          }
-          document.getElementById("statusLine").textContent = `시세 새로고침 중... (${fetchedAtText} 기준 목록 유지)`;
+        if (Object.keys(dataState.markets || {}).length === 0) {
+          // 아직 첫 시세도 들어오지 않은 상태: 빈 목록 안내 대신 불러오는 중 상태만 보여 준다
+          board.innerHTML = boardTopBar + `<div class="empty">실시간 시세와 실질 호가를 불러오는 중...</div>`;
+          document.getElementById("statusLine").textContent = `시세 불러오는 중...`;
           return;
         }
-        if (isRefreshing) {
-          lastListHtml = "";
-          board.innerHTML = hiddenRestoreBar + `<div class="empty">실시간 시세와 실질 호가를 불러오는 중...</div>`;
-          document.getElementById("statusLine").textContent = `실시간 시세 불러오는 중...`;
-          return;
-        }
-        lastListHtml = "";
-        board.innerHTML = hiddenRestoreBar + (mode === "favs"
-          ? `<div class="empty">아직 즐겨찾기한 구간이 없어요.<br/>목록이나 기록 카드의 ☆ 별 모양을 누르면 여기에 모여요.</div>`
-          : `<div class="empty">현재 조건(${minPct}% 이상${liqOnly ? " · 거래대금 1억+" : ""}${dwOnly ? " · 입출금 가능만" : ""})에 맞는 차익 구간이 없어요.<br/>순수익률 필터를 낮추거나 유동성 필터를 꺼 보세요.</div>`);
+        showEmptyBoard(noCandidateText);
         return;
       }
 
       if (isCalculating) {
-        if (lastListHtml && lastListMode === mode) {
-          if (!board.querySelector(".list")) {
-            board.innerHTML = hiddenRestoreBar + lastListHtml;
-          }
-          document.getElementById("statusLine").textContent = `실질 호가 계산 중... (${fetchedAtText} 기준 목록 유지)`;
+        if (keepOldList) {
+          // 이미 계산 완료된 목록이 떠 있으면, 새 계산이 완전히 끝날 때까지 그 목록을 그대로 유지한다.
+          document.getElementById("statusLine").textContent = `실질 호가 계산 중... (${lastListFetchedAt || fetchedAtText} 기준 목록 유지)`;
         } else {
-          board.innerHTML = hiddenRestoreBar + `<div class="empty">실시간 시세와 실질 호가를 불러오는 중...</div>`;
+          // 첫 로딩 등: 계산이 끝나기 전에는 목록을 미리 그리지 않고 계산 중 상태만 보여 준다.
+          setOppCount(0);
+          board.innerHTML = boardTopBar + `<div class="empty">실시간 시세와 실질 호가를 불러오는 중...</div>`;
           document.getElementById("statusLine").textContent = `실질 호가 계산 중... (${fetchedAtText})`;
         }
-        scheduleDepthBatch(routes.slice(0, 24));
+        scheduleDepthBatch(topSlice);
+        return;
+      }
+
+      if (!readyRoutes.length) {
+        // 상위 후보 계산은 끝났는데, 수수료·출금비를 빼면 순수익이 남지 않아(또는 호가 조회 실패로) 목록이 빈 경우
+        if (hasCompletedList && countNoBookTop > 0 && lastShownCount > 0) {
+          setOppCount(lastShownCount);
+          document.getElementById("statusLine").textContent = `일부 호가 조회 지연 — ${lastListFetchedAt || fetchedAtText} 기준 목록 유지 중`;
+          return;
+        }
+        showEmptyBoard(countNoBookTop > 0
+          ? `<div class="empty">실시간 호가를 불러오지 못했어요.<br/>잠시 후 자동으로 다시 시도합니다.</div>`
+          : noCandidateText);
         return;
       }
 
       const exMap = dataState.exchanges || {};
       const shown = readyRoutes.slice(0, 60);
-      const listHtml = `<div class="list">${shown
+      const listHtml = `<div class="list route-list">${shown
         .map((r) => {
           const buyName = exMap[r.buy.ex]?.name || r.buy.ex;
           const sellName = exMap[r.sell.ex]?.name || r.sell.ex;
-          const buySub = r.buy.isGlobal
-            ? `${fmtKrw(r.buy.buyKrw)}<span class="ex-usdt">${fmtUsdt(r.buy.rawAsk)}</span>`
-            : fmtKrw(r.buy.buyKrw);
-          const sellSub = r.sell.isGlobal
-            ? `${fmtKrw(r.sell.sellKrw)}<span class="ex-usdt">${fmtUsdt(r.sell.rawBid)}</span>`
-            : fmtKrw(r.sell.sellKrw);
-          const dispPct = r.matched ? r.matched.netRoiPct : r.netPct;
+          // 🌍 해외 ↔ 해외 탭(양쪽 다 해외 거래소)은 호가·금액·수수료를 테더(USDT)로 보여 준다
+          const globalPair = isGlobalPair(r);
+          const buySub = globalPair
+            ? fmtUsdtPrice(r.buy.rawAsk)
+            : (r.buy.isGlobal
+              ? `${fmtKrw(r.buy.buyKrw)}<span class="ex-usdt">${fmtUsdt(r.buy.rawAsk)}</span>`
+              : fmtKrw(r.buy.buyKrw));
+          const sellSub = globalPair
+            ? fmtUsdtPrice(r.sell.rawBid)
+            : (r.sell.isGlobal
+              ? `${fmtKrw(r.sell.sellKrw)}<span class="ex-usdt">${fmtUsdt(r.sell.rawBid)}</span>`
+              : fmtKrw(r.sell.sellKrw));
+          const dispPct = globalPair ? routeRoiUsdt(r) : (r.matched ? r.matched.netRoiPct : r.netPct);
           const dispKrw = r.matched ? r.matched.netProfitKrw : r.netKrw;
           const pctCls = dispPct >= 0.5 ? "" : dispPct >= 0 ? "low" : "neg";
           const netSign = dispKrw >= 0 ? "+" : "";
-          const netBadge = `${netSign}${dispKrw.toLocaleString("ko-KR")}원`;
+          const netBadge = globalPair
+            ? fmtUsdtProfit(routeNetUsdt(r))
+            : `${netSign}${dispKrw.toLocaleString("ko-KR")}원`;
           const pctSub = `${r.matched ? "실질" : "1호가"} ${dispPct >= 0 ? "+" : ""}${dispPct.toFixed(2)}%`;
           const speedTxt = r.hint ? `⚡ ${r.hint[1]} (${r.hint[0]})` : "⏱️ 네트워크 확인";
-          const feeTxt = r.isBithumbWd
-            ? `출금수수료 1% (${(r.matched ? Math.round(r.matched.totalBuyKrw * 0.01) : r.wdKrw).toLocaleString("ko-KR")}원)`
-            : (r.wdFeeCoin !== null
+          let feeTxt;
+          if (r.isBithumbWd) {
+            feeTxt = `출금수수료 1% (${(r.matched ? Math.round(r.matched.totalBuyKrw * 0.01) : r.wdKrw).toLocaleString("ko-KR")}원)`;
+          } else if (globalPair) {
+            const wdUsdt = routeWdFeeUsdt(r);
+            feeTxt = (r.wdFeeCoin !== null && r.wdFeeCoin !== undefined)
+              ? `출금수수료 ${r.wdFeeCoin} ${r.sym} (${fmtUsdtAmt(wdUsdt)})`
+              : `출금수수료 ~${fmtUsdtAmt(wdUsdt)}(추정)`;
+          } else {
+            feeTxt = (r.wdFeeCoin !== null
               ? `출금수수료 ${r.wdFeeCoin} ${r.sym} (${r.wdKrw.toLocaleString("ko-KR")}원)`
               : `출금수수료 ~${r.wdKrw.toLocaleString("ko-KR")}원(추정)`);
+          }
           const blockTag = r.isBlocked ? `<span class="tag" style="background:var(--red-soft);color:var(--red)">${r.buy.wdOk===0?'출금중단':'입금중단'}</span>` : "";
-          const unverified = (exMap[r.buy.ex]?.verified_dw === false || exMap[r.sell.ex]?.verified_dw === false)
+          const isGoExtra = Boolean(r.isGlobalOnlyExtra);
+          const goNetBadge = isGoExtra
+            ? (r.goNetStatus === "confirmed"
+              ? `<span class="tag" title="${escapeHtml((r.goEvidence ? r.goEvidence + " · " : "") + "공통 네트워크: " + ((r.goCommonNets || []).join(", ") || "확인"))}" style="background:rgba(16,185,129,.14);color:#047857;font-weight:700;">✅ 네트워크 확인${(r.goCommonNets || []).length ? ": " + escapeHtml(r.goCommonNets.slice(0, 3).join(", ")) : ""}</span>`
+              : `<span class="tag" title="${escapeHtml(r.goWarn || "네트워크·컨트랙트 미확인")}" style="background:var(--amber-soft);color:var(--amber);font-weight:700;">${(r.goCommonNets || []).length ? `⚠️ 네트워크 ${escapeHtml(r.goCommonNets.slice(0, 2).join("/"))} 겹침 · 입출금 미확인` : "⚠️ 네트워크·컨트랙트 미확인"}</span>`)
+            : "";
+          const unverified = (!isGoExtra && (exMap[r.buy.ex]?.verified_dw === false || exMap[r.sell.ex]?.verified_dw === false))
             ? `<span class="tag" style="background:var(--amber-soft);color:var(--amber)">입출금 미확인</span>` : "";
-          const buyWd = dataState.ex_chains?.[r.sym]?.[r.buy.ex]?.wd || [];
-          const sellDep = dataState.ex_chains?.[r.sym]?.[r.sell.ex]?.dep || [];
-          const sellConfMap = dataState.ex_chains?.[r.sym]?.[r.sell.ex]?.conf || null;
+          const buyWd = isGoExtra ? [] : (dataState.ex_chains?.[r.sym]?.[r.buy.ex]?.wd || []);
+          const sellDep = isGoExtra ? [] : (dataState.ex_chains?.[r.sym]?.[r.sell.ex]?.dep || []);
+          const sellConfMap = isGoExtra ? null : (dataState.ex_chains?.[r.sym]?.[r.sell.ex]?.conf || null);
           let commonNets = [];
           let netDiffTag = "";
           let netDiffNote = "";
@@ -1651,33 +2716,29 @@
             }
           }
           let confTxt = "";
-          let confBadge = `<span class="tag" style="background:rgba(100,116,139,.12);color:var(--sub);">⏱️ 컨펌 미제공</span>`;
-          if (sellConfMap) {
-            const vals = [];
-            if (commonNets.length) {
-              commonNets.forEach((n) => { if (sellConfMap[n] != null) vals.push(sellConfMap[n]); });
-            }
-            if (!vals.length && sellConfMap.DEFAULT != null) vals.push(sellConfMap.DEFAULT);
-            if (!vals.length) Object.values(sellConfMap).forEach((v) => { if (v != null) vals.push(v); });
-            if (vals.length) {
-              const mn = Math.min(...vals), mx = Math.max(...vals);
-              confTxt = mn === mx ? `입금 ${mn}컨펌` : `입금 ${mn}~${mx}컨펌`;
-              confBadge = `<span class="tag" style="background:rgba(37,99,235,.12);color:#2563eb;font-weight:700;">⏱️ ${confTxt}</span>`;
-            }
+          let confBadge = isGoExtra
+            ? ""
+            : `<span class="tag" style="background:rgba(100,116,139,.12);color:var(--sub);">⏱️ 컨펌 미제공</span>`;
+          const confEta = depositEtaInfo(sellConfMap, commonNets);
+          if (confEta) {
+            confTxt = confEta.text;
+            confBadge = `<span class="tag" title="${escapeHtml(confEta.title)}" style="background:rgba(37,99,235,.12);color:#2563eb;font-weight:700;">⏱️ ${escapeHtml(confTxt)}</span>`;
           }
           const infoLine = confTxt ? `${speedTxt} · ${confTxt} · ${feeTxt}` : `${speedTxt} · ${feeTxt}`;
           const favKey = `${r.sym}|${r.buy.ex}|${r.sell.ex}`;
           const isFav = favSet.has(favKey);
           const isPendingHide = pendingHideKey === favKey;
           return `
-            <div class="card clickable" data-sym="${r.sym}" data-buy="${r.buy.ex}" data-sell="${r.sell.ex}" data-info="${infoLine}" style="-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;">
+            <div class="card clickable" data-route-key="${favKey}" data-sym="${r.sym}" data-buy="${r.buy.ex}" data-sell="${r.sell.ex}" data-info="${infoLine}" style="-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;">
               <div class="card-top">
                 <div class="coin-badge">
                   <button class="fav-btn ${isFav ? "on" : ""}" data-fav="${favKey}" type="button" title="즐겨찾기">${isFav ? "★" : "☆"}</button>
                   ${coinLogoHtml(r.sym)}
                   <span class="sym">${r.sym}</span>
-                  <span class="tag ${r.isGlobalOnly ? "gl" : (r.isCross ? "gl" : "kr")}">${r.isGlobalOnly ? "해외간" : (r.isCross ? "국내↔해외" : "국내간")}</span>
-                  ${confBadge}${blockTag}${unverified}${netDiffTag}
+                  ${isGoExtra
+                    ? `<span class="tag" style="background:rgba(37,99,235,.14);color:#1d4ed8;font-weight:800;">해외 전용</span>`
+                    : `<span class="tag ${r.isGlobalOnly ? "gl" : (r.isCross ? "gl" : "kr")}">${r.isGlobalOnly ? "해외간" : (r.isCross ? "국내↔해외" : "국내간")}</span>`}
+                  ${goNetBadge}${confBadge}${blockTag}${unverified}${lendingBadgeHtml(r.buy.ex, r.sell.ex, r.sym)}${netDiffTag}
                 </div>
                 <div class="profit-box">
                   <div class="pct mono ${pctCls}">${netBadge}</div>
@@ -1699,9 +2760,10 @@
                 ${renderDepthLineHtml(r.sym, r.buy.ex, r.sell.ex)}
               </div>
               ${netDiffNote}
+              ${isGoExtra && r.goWarn ? `<div style="margin-top:6px;font-size:11px;color:var(--amber);font-weight:600;">⚠️ ${escapeHtml(r.goWarn)}${r.goEvidence ? ` · ${escapeHtml(r.goEvidence)}` : ""}</div>` : ""}
               <div class="card-meta">
                 <span>${infoLine}</span>
-                <span class="mono">표면차 +${r.grossPct.toFixed(2)}% · 대금 ${r.minVol.toFixed(1)}억 · 호가 ›</span>
+                <span class="mono">표면차 +${r.grossPct.toFixed(2)}% · ${isGoExtra ? "거래대금 ≈" : "대금 "}${r.minVol.toFixed(1)}억 · 호가 ›</span>
               </div>
               ${isPendingHide ? `
                 <div class="route-hide-bar" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -1715,106 +2777,326 @@
             </div>`;
         })
         .join("")}</div>`;
-      board.innerHTML = hiddenRestoreBar + listHtml;
+      const nextBoardHtml = boardTopBar + listHtml;
+      const liveList = board.querySelector(".list.route-list");
+      if (!liveList || lastListMode !== mode) {
+        board.innerHTML = nextBoardHtml;
+        lastRenderedBoardHtml = nextBoardHtml;
+      } else {
+        // Top bar (restore + 기록) in-place without touching list
+        const liveTopBar = board.querySelector(".board-topbar");
+        if (boardTopBar && !liveTopBar) {
+          board.insertAdjacentHTML("afterbegin", boardTopBar);
+        } else if (!boardTopBar && liveTopBar) {
+          liveTopBar.remove();
+        } else if (boardTopBar && liveTopBar && liveTopBar.outerHTML !== boardTopBar) {
+          liveTopBar.outerHTML = boardTopBar;
+        }
+        // Keyed in-place reconciliation so logos/scroll never flicker or disappear
+        const tmp = document.createElement("div");
+        tmp.innerHTML = listHtml;
+        const nextList = tmp.querySelector(".list.route-list");
+        const existingMap = new Map();
+        liveList.querySelectorAll(":scope > .card[data-route-key]").forEach((el) => {
+          existingMap.set(el.dataset.routeKey, el);
+        });
+        const nextCards = Array.from(nextList.querySelectorAll(":scope > .card[data-route-key]"));
+        const keepKeys = new Set();
+        let cursor = liveList.firstElementChild;
+        for (const nextCard of nextCards) {
+          const key = nextCard.dataset.routeKey;
+          keepKeys.add(key);
+          const curCard = existingMap.get(key);
+          if (curCard) {
+            curCard.dataset.info = nextCard.dataset.info || "";
+            const np = nextCard.querySelector(".profit-box");
+            const cp = curCard.querySelector(".profit-box");
+            if (np && cp && cp.innerHTML !== np.innerHTML) cp.innerHTML = np.innerHTML;
+            const nPrices = nextCard.querySelectorAll(".ex-price");
+            const cPrices = curCard.querySelectorAll(".ex-price");
+            for (let pi = 0; pi < Math.min(nPrices.length, cPrices.length); pi++) {
+              if (cPrices[pi].innerHTML !== nPrices[pi].innerHTML) cPrices[pi].innerHTML = nPrices[pi].innerHTML;
+            }
+            const nd = nextCard.querySelector(".depth-line");
+            const cd = curCard.querySelector(".depth-line");
+            if (nd && cd) {
+              if (cd.className !== nd.className) cd.className = nd.className;
+              if (cd.innerHTML !== nd.innerHTML) cd.innerHTML = nd.innerHTML;
+            }
+            const nm = nextCard.querySelector(".card-meta");
+            const cm = curCard.querySelector(".card-meta");
+            if (nm && cm && cm.innerHTML !== nm.innerHTML) cm.innerHTML = nm.innerHTML;
+            const nf = nextCard.querySelector(".fav-btn");
+            const cf = curCard.querySelector(".fav-btn");
+            if (nf && cf) {
+              if (cf.className !== nf.className) cf.className = nf.className;
+              if (cf.textContent !== nf.textContent) cf.textContent = nf.textContent;
+            }
+            const nl = nextCard.querySelector(".lend-tag");
+            const cl = curCard.querySelector(".lend-tag");
+            if (nl && cl) {
+              if (cl.className !== nl.className) cl.className = nl.className;
+              if (cl.getAttribute("title") !== nl.getAttribute("title")) cl.setAttribute("title", nl.getAttribute("title"));
+              if (cl.textContent !== nl.textContent) cl.textContent = nl.textContent;
+            } else if (nl && !cl) {
+              const cb = curCard.querySelector(".coin-badge");
+              if (cb) cb.appendChild(nl);
+            } else if (!nl && cl) {
+              cl.remove();
+            }
+            const nh = nextCard.querySelector(".route-hide-bar");
+            const ch = curCard.querySelector(".route-hide-bar");
+            if (nh && !ch) curCard.insertAdjacentHTML("beforeend", nh.outerHTML);
+            else if (!nh && ch) ch.remove();
+            if (curCard !== cursor) {
+              liveList.insertBefore(curCard, cursor);
+            } else {
+              cursor = cursor.nextElementSibling;
+            }
+          } else {
+            liveList.insertBefore(nextCard, cursor);
+          }
+        }
+        existingMap.forEach((el, key) => {
+          if (!keepKeys.has(key)) el.remove();
+        });
+        lastRenderedBoardHtml = nextBoardHtml;
+      }
       lastListHtml = listHtml;
       lastListMode = mode;
+      lastShownCount = shown.length;
+      lastListFetchedAt = fetchedAtText;
+      setOppCount(shown.length);
 
-      scheduleDepthBatch(routes.slice(0, 24));
+      scheduleDepthBatch(topSlice);
     }
 
     let lastListHtml = "";
+    let lastRenderedBoardHtml = "";
     let lastListMode = "";
+    let lastShownCount = 0;
+    let lastListFetchedAt = "";
+    let lastRenderFromAuto = false;
     let lastChainsAt = 0;
+    let lastLendingAt = 0;
     let isRefreshing = false;
+    // 백엔드 응답이 끝없이 걸려 자동갱신이 잠기는 일이 없도록 요청에 제한 시간을 둔다
+    function fetchWithTimeout(url, opts, ms) {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const t = ctrl ? setTimeout(() => ctrl.abort(), ms || 15000) : null;
+      const o = Object.assign({}, opts || {});
+      if (ctrl) o.signal = ctrl.signal;
+      return fetch(url, o).finally(() => { if (t) clearTimeout(t); });
+    }
     async function refreshChainsIfNeeded() {
       if (Date.now() - lastChainsAt < 180000) return;
       try {
-        const res = await fetch("api/chains");
+        const res = await fetchWithTimeout("api/chains", {}, 15000);
         if (!res.ok) return;
         const j = await res.json();
         if (j && j.ex_chains) {
           dataState.ex_chains = j.ex_chains;
           lastChainsAt = Date.now();
+          chainsVersion++;
+          invalidateRoutes();
         }
       } catch (e) {}
     }
 
-    async function refreshPrices() {
+    async function refreshLendingIfNeeded() {
+      // 코인대여 목록은 백엔드가 6시간 캐시하므로 화면에서는 30분에 한 번만 물어본다
+      if (lastLendingAt && Date.now() - lastLendingAt < 1800000) return;
+      try {
+        const res = await fetchWithTimeout("api/lending_coins", {}, 12000);
+        if (!res.ok) return;
+        const j = await res.json();
+        if (j && j.ok && j.exchanges) {
+          dataState.lending = { exchanges: j.exchanges };
+          lastLendingAt = Date.now();
+        }
+      } catch (e) {}
+    }
+
+    async function refreshPrices(isAuto = false, forceGo = false) {
       if (isRefreshing) return;
       isRefreshing = true;
       const btn = document.getElementById("refreshBtn");
-      btn.textContent = "갱신 중...";
-      btn.disabled = true;
+      if (!isAuto) {
+        btn.textContent = "갱신 중...";
+        btn.disabled = true;
+      }
       try {
         const [res] = await Promise.all([
-          fetch("api/prices"),
+          fetchWithTimeout("api/prices", {}, 15000),
           refreshChainsIfNeeded(),
+          refreshLendingIfNeeded(),
         ]);
         if (!res.ok) throw new Error("HTTP " + res.status);
         const j = await res.json();
-        if (j && j.markets) {
+        if (j && j.markets && Object.keys(j.markets).length > 0) {
           dataState.fx = j.fx;
           dataState.markets = j.markets;
           if (j.network_hints) dataState.network_hints = j.network_hints;
           if (j.blocked_pairs) dataState.blocked_pairs = j.blocked_pairs;
           if (j.ex_chains) dataState.ex_chains = j.ex_chains;
+          if (j.lending) dataState.lending = (j.lending && j.lending.exchanges) ? j.lending : { exchanges: j.lending };
           dataState.coin_count = j.coin_count;
           fetchedAtText = j.fetched_at || "방금";
           ensureIconMap();
+          dataVersion++;
+          // 방금 계산한 실질 호가 결과 중 1호가가 그대로인 경로는 새 세대에서도 재사용한다
+          carryOverDepth();
           depthAttempted.clear();
-          const { routes: nextRoutes } = computeRoutes();
-          if (nextRoutes.length) {
-            await scheduleDepthBatch(nextRoutes.slice(0, 24), true);
-          }
+          invalidateRoutes();
+          // 호가 배치는 render()가 고정된 후보 24쌍에 대해 비동기로 시작한다(완료를 기다리지 않음).
         }
       } catch (e) {
-        document.getElementById("statusLine").textContent = "일부 시세 조회 지연 — 다시 눌러 주세요";
+        document.getElementById("statusLine").textContent = "일부 시세 조회 지연 — 이전 목록 유지 중";
       } finally {
         isRefreshing = false;
-        btn.textContent = "↻ 새로고침";
-        btn.disabled = false;
+        if (!isAuto) {
+          btn.textContent = "↻ 새로고침";
+          btn.disabled = false;
+        }
+        lastRenderFromAuto = isAuto;
         render();
+        lastRenderFromAuto = false;
+        if (mode === "global_only") {
+          if (forceGo) fetchGlobalOnlyArbs(true);
+          else if (!goLoading && globalOnlyStale()) fetchGlobalOnlyArbs(false);
+        }
+      }
+    }
+
+    // ---------- 🌍 해외 전용 알트(글로벌↔글로벌) 스캔 ----------
+    // '해외 ↔ 해외' 탭을 열었을 때만 백엔드 /api/global_only_arbs를 비동기로 불러온다
+    // (기존 /api/load·/api/prices 속도와 무관). 결과는 TTL 30~45초 캐시.
+    let goData = null;
+    let goSig = "";
+    let goFetchedMs = 0;
+    let goLoading = false;
+    let goError = "";
+    let goReqSeq = 0;
+    let goVersion = 0;
+    let goSymMeta = {};
+    function globalOnlyParamsSig() {
+      // 이상치 제외 ON = 15% 컷, OFF = 30% 하드캡(해외 소형 알트 허수 방지)
+      return `${Math.round(amount)}|${noOutlier ? 15 : 30}`;
+    }
+    function globalOnlyStale() {
+      return !goData || goSig !== globalOnlyParamsSig() || (Date.now() - goFetchedMs) >= 35000;
+    }
+    function rebuildGoSymMeta() {
+      const m = {};
+      if (goData && Array.isArray(goData.items)) {
+        for (const it of goData.items) {
+          const sym = String(it.sym || "").toUpperCase();
+          if (!sym) continue;
+          const ent = m[sym] || (m[sym] = { hint: it.hint || null, wdFeeCoin: {} });
+          ent.wdFeeCoin[it.buy_ex] = it.wd_fee_coin;
+          if (!ent.hint && it.hint) ent.hint = it.hint;
+        }
+      }
+      goSymMeta = m;
+    }
+    function globalOnlyNoteHtml() {
+      let txt = "";
+      let cls = "go-scan-note";
+      if (goLoading) {
+        txt = "🌍 해외 전용 알트 스캔 중...";
+      } else if (goError) {
+        txt = "⚠️ " + goError;
+        cls += " err";
+      } else if (goData) {
+        const st = goData.stats || {};
+        const blocked = (Number(st.identity_blocked) || 0) + (Number(st.network_blocked) || 0);
+        const stockEx = Number(st.stock_excluded) || 0;
+        txt = `🌍 해외 전용 ${(goData.items || []).length}건 · 후보 ${Number(st.global_only_syms) || 0}종 · 동명이인/망 차단 ${blocked}건`
+          + (stockEx > 0 ? ` · 주식토큰 제외 ${stockEx}종` : "");
+      } else {
+        txt = "🌍 해외 전용 알트 대기";
+      }
+      const btn = !goLoading ? `<button class="btn go-retry-btn" type="button" title="해외 전용 알트 다시 스캔" style="padding:4px 8px;font-size:11px;line-height:1.3;">↻</button>` : "";
+      return `<span class="${cls}">${escapeHtml(txt)} · 금액·수익 USDT</span>` + btn;
+    }
+    async function fetchGlobalOnlyArbs(force) {
+      if (mode !== "global_only") return;
+      const psig = globalOnlyParamsSig();
+      if (!force) {
+        if (goLoading) return;
+        if (goData && goSig === psig && (Date.now() - goFetchedMs) < 35000) return;
+      }
+      const seq = ++goReqSeq;
+      goLoading = true;
+      goError = "";
+      render();
+      try {
+        const conv = getConvRates();
+        const outlier = noOutlier ? 15 : 30;
+        const url = `api/global_only_arbs?amount_krw=${encodeURIComponent(Math.round(amount))}&outlier=${outlier}&top=24&usdt_ask=${encodeURIComponent(conv.ask)}&usdt_bid=${encodeURIComponent(conv.bid)}`;
+        const res = await fetchWithTimeout(url, {}, 12000);
+        if (seq !== goReqSeq) return;
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const j = await res.json();
+        if (seq !== goReqSeq) return;
+        if (!j || !j.ok) throw new Error((j && j.error) || "조회 실패");
+        goData = j;
+        goSig = psig;
+        goFetchedMs = Date.now();
+        rebuildGoSymMeta();
+        goVersion++;
+        invalidateRoutes();
+        try {
+          // 화면에 뜨는 실질 순수익 > 0 해외 전용 알트도 📌 기록에 남긴다
+          const matches = (j.items || []).map((it) => ({
+            sym: String(it.sym || "").toUpperCase(),
+            buyEx: it.buy_ex,
+            sellEx: it.sell_ex,
+            m: {
+              noBook: false,
+              netProfitKrw: Number((it.matched || {}).netProfitKrw || 0),
+              netRoiPct: Number((it.matched || {}).netRoiPct || 0),
+              totalQty: Number((it.matched || {}).totalQty || 0),
+              totalBuyKrw: Number((it.matched || {}).totalBuyKrw || 0),
+              totalSellKrw: Number((it.matched || {}).totalSellKrw || 0),
+            },
+          }));
+          recordShownMatches(matches);
+        } catch (e) {}
+      } catch (e) {
+        if (seq !== goReqSeq) return;
+        goError = "해외 전용 알트 스캔 실패 — 잠시 후 다시 시도";
+      } finally {
+        if (seq === goReqSeq) {
+          goLoading = false;
+          render();
+        }
       }
     }
 
     document.getElementById("amtUnitBtn").addEventListener("click", () => {
       amtUnit = amtUnit === "usdt" ? "krw" : "usdt";
       localStorage.setItem(K_AMT_UNIT, amtUnit);
+      document.getElementById("amountInput").value = amtUnit === "usdt" ? amountUsdt : amountKrw;
       clearDepthCache();
       render();
+      if (mode === "global_only") fetchGlobalOnlyArbs(true);
     });
     document.getElementById("amountInput").addEventListener("change", (e) => {
       if (amtUnit === "usdt") {
         const v = Math.max(10, Number(e.target.value) || 1000);
         amountUsdt = v;
+        e.target.value = String(v);
         localStorage.setItem(K_AMOUNT_USDT, String(v));
       } else {
         const v = Math.max(100000, Number(e.target.value) || 5000000);
         amountKrw = v;
+        e.target.value = String(v);
         localStorage.setItem(K_AMOUNT, String(v));
       }
       clearDepthCache();
       render();
-    });
-    document.getElementById("amountChips").addEventListener("click", (e) => {
-      const b = e.target.closest("[data-amt]");
-      if (!b) return;
-      if (amtUnit === "usdt") {
-        amountUsdt = Number(b.dataset.amt);
-        localStorage.setItem(K_AMOUNT_USDT, String(amountUsdt));
-      } else {
-        amountKrw = Number(b.dataset.amt);
-        localStorage.setItem(K_AMOUNT, String(amountKrw));
-      }
-      clearDepthCache();
-      render();
-    });
-    document.getElementById("minPctChips").addEventListener("click", (e) => {
-      const b = e.target.closest("[data-pct]");
-      if (!b) return;
-      minPct = Number(b.dataset.pct);
-      localStorage.setItem(K_MIN_PCT, String(minPct));
-      render();
+      if (mode === "global_only") fetchGlobalOnlyArbs(true);
     });
     document.getElementById("minKrwChips").addEventListener("click", (e) => {
       const b = e.target.closest("[data-krw]");
@@ -1829,10 +3111,12 @@
       if (!t) return;
       mode = t.dataset.mode;
       if (mode !== "logs30k") prevNonLogMode = mode;
+      else fetchLogs30k();
       localStorage.setItem(K_MODE, mode);
       render();
+      if (mode === "global_only") fetchGlobalOnlyArbs();
     });
-    document.getElementById("dashLogsBtn").addEventListener("click", () => {
+    function toggleLogsMode() {
       if (mode === "logs30k") {
         mode = prevNonLogMode || "all";
       } else {
@@ -1842,7 +3126,7 @@
       }
       localStorage.setItem(K_MODE, mode);
       render();
-    });
+    }
     document.getElementById("liqBtn").addEventListener("click", () => {
       liqOnly = !liqOnly;
       localStorage.setItem(K_LIQ, liqOnly ? "1" : "0");
@@ -1862,24 +3146,25 @@
       noOutlier = !noOutlier;
       localStorage.setItem(K_OUT, noOutlier ? "1" : "0");
       render();
+      if (mode === "global_only") fetchGlobalOnlyArbs(true);
     });
-    document.getElementById("basisBtn").addEventListener("click", () => {
-      basis = basis === "upbit_usdt" ? "fx" : "upbit_usdt";
-      localStorage.setItem(K_BASIS, basis);
-      clearDepthCache();
-      render();
-    });
+    let searchDebounce = null;
     document.getElementById("searchInput").addEventListener("input", (e) => {
       search = e.target.value;
       localStorage.setItem(K_SEARCH, search);
-      render();
+      // 타이핑 중 매 글자마다 전체 목록을 다시 그리지 않도록 잠깐 모아서 한 번만 렌더한다
+      if (searchDebounce) clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(() => {
+        searchDebounce = null;
+        render();
+      }, 150);
     });
     document.getElementById("dashToggleBtn").addEventListener("click", () => {
       dashHidden = !dashHidden;
       localStorage.setItem(K_DASH_HIDDEN, dashHidden ? "1" : "0");
       applyDashVisibility();
     });
-    document.getElementById("refreshBtn").addEventListener("click", refreshPrices);
+    document.getElementById("refreshBtn").addEventListener("click", () => refreshPrices(false, true));
     document.getElementById("exFilterToggleBtn").addEventListener("click", () => {
       exFilterOpen = !exFilterOpen;
       try { sessionStorage.setItem("arb_ex_filter_open", exFilterOpen ? "1" : "0"); } catch (e) {}
@@ -1894,6 +3179,23 @@
       pendingHideKey = null;
       lastListHtml = "";
       render();
+    });
+    document.getElementById("mutedExChips").addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-mute-ex]");
+      if (chip) toggleMutedEx(chip.dataset.muteEx);
+    });
+    document.getElementById("mutedExClearBtn").addEventListener("click", clearMutedEx);
+    document.getElementById("optBtn").addEventListener("click", openOptModal);
+    document.getElementById("optCloseBtn").addEventListener("click", closeOptModal);
+    document.getElementById("optDoneBtn").addEventListener("click", closeOptModal);
+    document.getElementById("optModal").addEventListener("click", (e) => {
+      if (e.target.id === "optModal") closeOptModal();
+    });
+    document.getElementById("alertsToggleBtn").addEventListener("click", () => {
+      setAlertsEnabled(!alertsEnabled);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeOptModal();
     });
     document.getElementById("exFilterPanel").addEventListener("click", (e) => {
       const chip = e.target.closest("[data-exfilter]");
@@ -1915,8 +3217,31 @@
 
     function startAutoRefresh() {
       if (autoTimer) clearInterval(autoTimer);
+      if (autoRetryTimer) { clearTimeout(autoRetryTimer); autoRetryTimer = null; }
       autoTimer = setInterval(() => {
-        refreshPrices();
+        // 화면이 꺼져(숨김) 있으면 10초 자동갱신을 쉰다 — 돌아왔을 때 visibilitychange가 바로 갱신한다
+        if (document.hidden || document.visibilityState === "hidden") return;
+        // 실질 호가(순수익) 계산이 아직 끝나지 않았으면 새 시세로 덮어쓰지 않고, 끝난 뒤에 갱신한다
+        if (isRefreshing || depthInFlight > 0 || calcPendingTop > 0) {
+          if (!autoRetryTimer) {
+            const retry = () => {
+              autoRetryTimer = null;
+              if (!autoTimer) return;
+              if (document.hidden || document.visibilityState === "hidden") return;
+              if (isRefreshing || depthInFlight > 0 || calcPendingTop > 0) {
+                autoRetryTimer = setTimeout(retry, 1500);
+                return;
+              }
+              refreshPrices(true);
+              if (activeOb) {
+                openOrderbook(activeOb.sym, activeOb.buyEx, activeOb.sellEx, activeOb.infoText, true);
+              }
+            };
+            autoRetryTimer = setTimeout(retry, 1500);
+          }
+          return;
+        }
+        refreshPrices(true);
         if (activeOb) {
           openOrderbook(activeOb.sym, activeOb.buyEx, activeOb.sellEx, activeOb.infoText, true);
         }
@@ -1934,26 +3259,99 @@
         btn.classList.add("active-toggle");
         btn.textContent = "⏱️ 10초 자동갱신 ON";
         startAutoRefresh();
-        refreshPrices();
+        refreshPrices(true);
         if (activeOb) openOrderbook(activeOb.sym, activeOb.buyEx, activeOb.sellEx, activeOb.infoText, true);
       }
     });
 
     let activeOb = null;
     const depthCache = {};
+    const depthCacheTag = {};      // key -> 이 호가 계산 결과가 어느 시세 세대 기준인지
+    const depthSig = {};           // key -> 계산 때의 매수·매도 1호가 기준(가격이 그대로면 새 세대에서도 재사용)
+    const depthAt = {};            // key -> 계산 시각(ms)
     const depthAttempted = new Set();
-    let depthBatchSeq = 0;
+    let dataVersion = 0;           // 시세 스냅샷이 새로 들어올 때마다 +1
+    let depthEpoch = 0;            // 자본금·환산 기준이 바뀌어 호가 캐시를 통째로 버릴 때마다 +1
+    let depthInFlight = 0;         // 진행 중인 실질 호가 배치 요청 수
+    let calcPendingTop = 0;        // 이번 시세 기준으로 아직 순수익 계산이 끝나지 않은 후보 수
+    function depthTag() { return `${dataVersion}:${depthEpoch}`; }
+    function pairPriceSig(sym, buyEx, sellEx) {
+      const exMap = dataState.exchanges || {};
+      const conv = getConvRates();
+      const b = dataState.markets?.[buyEx]?.[sym];
+      const s = dataState.markets?.[sellEx]?.[sym];
+      if (!b || !s) return "";
+      const isBuyGlobal = exMap[buyEx]?.region === "GLOBAL";
+      const isSellGlobal = exMap[sellEx]?.region === "GLOBAL";
+      const ask = Number(b[0]) > 0 ? Number(b[0]) : 0;
+      const bid = Number(s[1]) > 0 ? Number(s[1]) : 0;
+      if (!ask || !bid) return "";
+      const buyKrw = isBuyGlobal ? ask * conv.ask : ask;
+      const sellKrw = isSellGlobal ? bid * conv.bid : bid;
+      return `${buyKrw.toFixed(4)}|${sellKrw.toFixed(4)}`;
+    }
+    // 시세가 새 세대로 바뀌었는데 매수·매도 1호가가 그대로인 경로는 방금(5초 내) 계산한 실질 호가 결과를
+    // 그대로 쓴다. 값이 바뀐 경로만 depth_batch로 다시 계산한다.
+    function carryOverDepth() {
+      const newTag = depthTag();
+      const now = Date.now();
+      let carried = 0;
+      for (const key of Object.keys(depthCache)) {
+        if (depthCacheTag[key] === newTag) continue;
+        const m = depthCache[key];
+        if (!m || m.noBook || typeof m.netProfitKrw !== "number" || !isFinite(m.netProfitKrw)) continue;
+        if (now - (depthAt[key] || 0) > DEPTH_REUSE_MS) continue;
+        const parts = key.split("|");
+        if (parts.length !== 3) continue;
+        const sig = pairPriceSig(parts[0], parts[1], parts[2]);
+        if (sig && depthSig[key] && depthSig[key] === sig) {
+          depthCacheTag[key] = newTag;
+          carried++;
+        }
+      }
+      if (carried) invalidateRoutes();
+      return carried;
+    }
+    // 실질 호가 매칭(수수료·출금비 차감)까지 끝나 순수익이 숫자로 확정된 결과만 돌려준다.
+    function getFinalMatch(key) {
+      if (depthCacheTag[key] !== depthTag()) return null;
+      const m = depthCache[key];
+      if (!m || m.noBook) return null;
+      if (typeof m.netProfitKrw !== "number" || !isFinite(m.netProfitKrw)) return null;
+      return m;
+    }
+    function isDepthComputed(key) {
+      return depthCacheTag[key] === depthTag();
+    }
     let logs30k = [];
-    let logsMinMan = 0;
+    // 기록 페이지 순수익 필터(원). 기기별 임시값이라 sessionStorage에만 둔다(미니앱 저장값 아님)
+    let logsMinKrw = (() => {
+      try {
+        const v = Number(sessionStorage.getItem("arb_logs_min_krw"));
+        return isFinite(v) && v > 0 ? Math.floor(v) : 0;
+      } catch (e) { return 0; }
+    })();
+    function saveLogsMinKrw() {
+      try { sessionStorage.setItem("arb_logs_min_krw", String(logsMinKrw)); } catch (e) {}
+    }
+    // 기록 페이지 ⭐ 즐겨찾기만 필터(기기별 임시값, sessionStorage)
+    let logsPinnedOnly = (() => {
+      try { return sessionStorage.getItem("arb_logs_pinned_only") === "1"; } catch (e) { return false; }
+    })();
+    function saveLogsPinnedOnly() {
+      try { sessionStorage.setItem("arb_logs_pinned_only", logsPinnedOnly ? "1" : "0"); } catch (e) {}
+    }
     const logged30kWindow = {};
 
+    function logsEntryButtonHtml() {
+      return `<button class="btn logs-entry-btn${mode === "logs30k" ? " on" : ""}" id="logsEntryBtn" type="button">📌 기록 (${logs30k.length})</button>`;
+    }
     function updateLogsTabLabel() {
-      const cntEl = document.getElementById("dashLogsCount");
-      if (cntEl) cntEl.textContent = `${logs30k.length}건`;
-      const btnEl = document.getElementById("dashLogsBtn");
-      if (btnEl) btnEl.classList.toggle("on", mode === "logs30k");
-      const subEl = document.getElementById("dashLogsSub");
-      if (subEl) subEl.textContent = mode === "logs30k" ? "보는 중 (누르면 복귀)" : "3만원+ 포착 보기 ›";
+      const btnEl = document.getElementById("logsEntryBtn");
+      if (btnEl) {
+        btnEl.textContent = `📌 기록 (${logs30k.length})`;
+        btnEl.classList.toggle("on", mode === "logs30k");
+      }
     }
 
     async function fetchLogs30k() {
@@ -1968,15 +3366,23 @@
       } catch (e) {}
     }
 
-    async function record30kMatches(matches) {
+    // 화면 목록에 뜬 카드(실질 호가 매칭으로 순수익 0원 초과)를 전부 기록한다.
+    // 프런트는 같은 경로를 60초 동안 묶고, 백엔드가 10분 안의 같은 경로를 최고 수익 1건으로 합친다.
+    async function recordShownMatches(matches) {
       const toSend = [];
       const now = Date.now();
       for (const x of matches) {
-        if (!x.m || x.m.noBook || x.m.netProfitKrw < 30000) continue;
+        if (!x.m || x.m.noBook) continue;
+        if (!(x.m.netProfitKrw > 0) || !(x.m.totalQty > 0)) continue;
         const key = `${x.sym}|${x.buyEx}|${x.sellEx}`;
         const prev = logged30kWindow[key];
-        if (prev && (now - prev.ts) < 120000 && x.m.netProfitKrw <= prev.profit) continue;
-        logged30kWindow[key] = { ts: now, profit: x.m.netProfitKrw };
+        if (prev && (now - prev.ts) < 60000) {
+          if (x.m.netProfitKrw <= prev.profit) continue;
+          prev.profit = x.m.netProfitKrw;
+        } else {
+          logged30kWindow[key] = { ts: now, profit: x.m.netProfitKrw };
+        }
+        const qty = Number(x.m.totalQty.toFixed(6));
         toSend.push({
           sym: x.sym,
           buy_ex: x.buyEx,
@@ -1984,7 +3390,9 @@
           amount_krw: amount,
           buy_krw: Math.round(x.m.totalBuyKrw),
           sell_krw: Math.round(x.m.totalSellKrw),
-          qty: Number(x.m.totalQty.toFixed(6)),
+          buy_avg_krw: qty > 0 ? Number((x.m.totalBuyKrw / x.m.totalQty).toFixed(6)) : 0,
+          sell_avg_krw: qty > 0 ? Number((x.m.totalSellKrw / x.m.totalQty).toFixed(6)) : 0,
+          qty: qty,
           net_profit_krw: x.m.netProfitKrw,
           net_roi_pct: Number(x.m.netRoiPct.toFixed(2)),
         });
@@ -2002,8 +3410,13 @@
 
     function clearDepthCache() {
       for (const k of Object.keys(depthCache)) delete depthCache[k];
+      for (const k of Object.keys(depthCacheTag)) delete depthCacheTag[k];
+      for (const k of Object.keys(depthSig)) delete depthSig[k];
+      for (const k of Object.keys(depthAt)) delete depthAt[k];
       depthAttempted.clear();
-      lastListHtml = "";
+      depthEpoch++;
+      routeMemoKey = "";
+      routeMemoVal = null;
     }
 
     function fmtWonShort(krw) {
@@ -2042,6 +3455,34 @@
       const sellFeeRate = (exMap[sellEx]?.fee_pct ?? 0.05) / 100;
       const isBithumbWd = buyEx === "bithumb";
       const wdExtraRate = isBithumbWd ? 0.01 : 0;
+      const emptyDepth = () => ({
+        noBook: true,
+        totalQty: 0,
+        totalBuyKrw: 0,
+        totalSellKrw: 0,
+        fixedWdKrw: 0,
+        netProfitKrw: 0,
+        netRoiPct: 0,
+        isFullCap: false,
+        maxMatchedAskIdx: -1,
+        maxMatchedBidIdx: -1,
+        ticksBuy: 0,
+        ticksSell: 0,
+        maxBuyText: "-",
+        minSellText: "-",
+        totalBuyUsdt: 0,
+        totalSellUsdt: 0,
+        feeUsdt: 0,
+        fixedWdUsdt: 0,
+        netProfitUsdt: 0,
+        maxBuyRaw: null,
+        minSellRaw: null,
+        maxBuyKrw: 0,
+        minSellKrw: 0,
+      });
+      // 고팍스는 공개 상태 API가 없다 — 거래대금(volume)이 0이어도 실제 호가창에 주문이 있으면
+      // 방향별(매수=gopax.asks, 매도=gopax.bids)로 그대로 계산한다.
+      const isGopaxSide = buyEx === "gopax" || sellEx === "gopax";
 
       const asks = (buyAsks || []).map(([p, q]) => ({
         raw: p,
@@ -2054,23 +3495,17 @@
         qty: q,
       })).filter((x) => x.krw > 0 && x.qty > 0);
 
-      if (!asks.length || !bids.length) {
-        return {
-          noBook: true,
-          totalQty: 0,
-          totalBuyKrw: 0,
-          totalSellKrw: 0,
-          fixedWdKrw: 0,
-          netProfitKrw: 0,
-          netRoiPct: 0,
-          isFullCap: false,
-          maxMatchedAskIdx: -1,
-          maxMatchedBidIdx: -1,
-          ticksBuy: 0,
-          ticksSell: 0,
-          maxBuyText: "-",
-          minSellText: "-",
-        };
+      if (!asks.length || !bids.length) return emptyDepth();
+      if (isGopaxSide) {
+        // 고팍스 호가가 양쪽(ask·bid 모두) 있는 종목에만 15%+ 괴리 이상치 가드를 적용한다.
+        // 한쪽 호가만 있는 재개 종목은 other와의 실제 매수·매도 호가로 계산하고,
+        // 15%+ 괴리는 computeRoutes의 이상치 필터(noOutlier)가 처리한다.
+        const gxRow = dataState.markets?.gopax?.[sym];
+        const gxTwoSided = gxRow && Number(gxRow[0]) > 0 && Number(gxRow[1]) > 0;
+        if (gxTwoSided) {
+          const gross0 = ((bids[0].krw - asks[0].krw) / asks[0].krw) * 100;
+          if (!isFinite(gross0) || gross0 >= 15) return emptyDepth();
+        }
       }
 
       let i = 0, j = 0;
@@ -2078,6 +3513,8 @@
       let remB = bids[0]?.qty || 0;
       let remBudget = Math.max(0, Number(amount) || 0);
       let totalQty = 0, totalBuyKrw = 0, totalSellKrw = 0, totalFeeKrw = 0;
+      // 해외↔해외 경로는 실제 USDT 호가 그대로 매수·매도 총액·수수료·순수익(USDT)도 함께 계산한다
+      let totalBuyUsdt = 0, totalSellUsdt = 0, totalFeeUsdt = 0;
       let maxMatchedAskIdx = -1, maxMatchedBidIdx = -1;
 
       while (i < asks.length && j < bids.length && remBudget > 1) {
@@ -2095,6 +3532,9 @@
         totalBuyKrw += dq * askKrw;
         totalSellKrw += dq * bidKrw;
         totalFeeKrw += dq * (askKrw * buyFeeRate + bidKrw * sellFeeRate + bidKrw * wdExtraRate * (1 - sellFeeRate));
+        totalBuyUsdt += dq * asks[i].raw;
+        totalSellUsdt += dq * bids[j].raw;
+        totalFeeUsdt += dq * (asks[i].raw * buyFeeRate + bids[j].raw * sellFeeRate + bids[j].raw * wdExtraRate * (1 - sellFeeRate));
         maxMatchedAskIdx = i;
         maxMatchedBidIdx = j;
 
@@ -2106,8 +3546,12 @@
       }
 
       const mktRow = dataState.markets?.[buyEx]?.[sym];
-      const wdFeeCoin = (mktRow && mktRow.length >= 6 && mktRow[5] !== null && mktRow[5] !== undefined) ? mktRow[5] : null;
-      const hint = hints[sym];
+      const goMeta = goSymMeta[sym];
+      const goWdBonus = (goMeta && goMeta.wdFeeCoin && goMeta.wdFeeCoin[buyEx] !== undefined) ? goMeta.wdFeeCoin[buyEx] : null;
+      const wdFeeCoin = (mktRow && mktRow.length >= 6 && mktRow[5] !== null && mktRow[5] !== undefined)
+        ? mktRow[5]
+        : (goWdBonus !== null && goWdBonus !== undefined ? goWdBonus : null);
+      const hint = hints[sym] || (goMeta && goMeta.hint) || null;
       const fixedWdKrw = isBithumbWd
         ? 0
         : (wdFeeCoin !== null && asks[0] ? Math.round(wdFeeCoin * asks[0].krw) : (hint ? hint[2] : 1000));
@@ -2121,6 +3565,13 @@
       const minSellText = maxMatchedBidIdx >= 0
         ? fmtLimitPrice(bids[maxMatchedBidIdx].raw, bids[maxMatchedBidIdx].krw, isSellGlobal)
         : "-";
+      // USDT 출금비: 해외 매수 거래소의 실제 USDT 출금비(코인 수 × USDT 단가) 기준
+      const fixedWdUsdt = isBithumbWd
+        ? 0
+        : (wdFeeCoin !== null && asks[0]
+          ? Number(wdFeeCoin) * Number(asks[0].raw)
+          : fixedWdKrw / (conv.ask > 0 ? conv.ask : 1));
+      const netProfitUsdt = totalSellUsdt - totalBuyUsdt - totalFeeUsdt - fixedWdUsdt;
       return {
         totalQty,
         totalBuyKrw,
@@ -2135,6 +3586,15 @@
         ticksSell: maxMatchedBidIdx + 1,
         maxBuyText,
         minSellText,
+        totalBuyUsdt,
+        totalSellUsdt,
+        feeUsdt: totalFeeUsdt,
+        fixedWdUsdt,
+        netProfitUsdt,
+        maxBuyRaw: maxMatchedAskIdx >= 0 ? asks[maxMatchedAskIdx].raw : null,
+        minSellRaw: maxMatchedBidIdx >= 0 ? bids[maxMatchedBidIdx].raw : null,
+        maxBuyKrw: maxMatchedAskIdx >= 0 ? asks[maxMatchedAskIdx].krw : 0,
+        minSellKrw: maxMatchedBidIdx >= 0 ? bids[maxMatchedBidIdx].krw : 0,
       };
     }
 
@@ -2145,6 +3605,19 @@
       if (m.totalQty <= 0 || m.netProfitKrw <= 0) {
         return `<span class="dl-neg">📊 자본금 기준 매칭: 수익 구간 없음 (수수료·출금비 차감)</span><span></span>`;
       }
+      // 🌍 해외↔해외 경로는 투자금·금액·순수익·호가 상한/하한을 모두 USDT로
+      if (isGlobalExPair(buyEx, sellEx)) {
+        const conv = usdtConvSafe();
+        const budgetUsdt = (Number(amount) || 0) / conv.ask;
+        const capTxtU = m.isFullCap
+          ? `${fmtUsdtAmt(budgetUsdt)} 전액`
+          : `${fmtUsdtAmt(budgetUsdt)} 중 ${fmtUsdtAmt(m.totalBuyUsdt)}만 가능`;
+        const netUsdt = (m.netProfitUsdt !== undefined && m.netProfitUsdt !== null) ? Number(m.netProfitUsdt) : Number(m.netProfitKrw) / conv.ask;
+        const roiUsdt = Number(m.totalBuyUsdt) > 0 ? (netUsdt / Number(m.totalBuyUsdt)) * 100 : m.netRoiPct;
+        const buyLim = (m.maxBuyRaw !== null && m.maxBuyRaw !== undefined) ? fmtUsdtPrice(m.maxBuyRaw) : (m.maxBuyText || "-");
+        const sellLim = (m.minSellRaw !== null && m.minSellRaw !== undefined) ? fmtUsdtPrice(m.minSellRaw) : (m.minSellText || "-");
+        return `<span>📊 ${capTxtU} (${m.ticksBuy}×${m.ticksSell}틱 · ${fmtQtyShort(m.totalQty)} ${sym})</span><span class="dl-val mono">순수익률 +${roiUsdt.toFixed(2)}% (${fmtUsdtProfit(netUsdt)})</span><span style="flex-basis:100%;font-size:11px;color:var(--muted);margin-top:2px" class="mono">매수 상한 ~${buyLim} · 매도 하한 ${sellLim}~</span>`;
+      }
       const capTxt = m.isFullCap
         ? `${fmtWonShort(amount)} 전액`
         : `${fmtWonShort(amount)} 중 ${fmtWonShort(m.totalBuyKrw)}만 가능`;
@@ -2153,62 +3626,91 @@
 
     async function scheduleDepthBatch(topRoutes, skipRender) {
       if (!topRoutes || !topRoutes.length) return;
+      const tag = depthTag();
       const pending = topRoutes.filter((r) => {
         const key = `${r.sym}|${r.buy.ex}|${r.sell.ex}`;
-        return !depthAttempted.has(key);
+        return depthCacheTag[key] !== tag && !depthAttempted.has(key);
       });
       if (!pending.length) return;
-      const seq = ++depthBatchSeq;
-      const pairs = pending.map((r) => {
+      // 이번 세대 후보는 모두 소진 예약으로 표시한다(중간 render가 같은 후보를 다시 요청하지 않게)
+      for (const r of pending) depthAttempted.add(`${r.sym}|${r.buy.ex}|${r.sell.ex}`);
+      const exMap = dataState.exchanges || {};
+      const isUnverifiedEx = (ex) => ex !== "bingx" && exMap[ex]?.verified_dw === false;
+      // 1) 검증 거래소 경로만 먼저 요청한다 — 검증거래소만 ON일 때와 같은 구성이라 실질 결과가 같아진다.
+      // 2) 입출금 미확인 거래소 경로는 그 결과를 받은 뒤 두 번째 요청으로 따로 보낸다.
+      const verifiedPending = pending.filter((r) => !isUnverifiedEx(r.buy.ex) && !isUnverifiedEx(r.sell.ex));
+      const extraPending = pending.filter((r) => isUnverifiedEx(r.buy.ex) || isUnverifiedEx(r.sell.ex));
+      const batches = [verifiedPending, extraPending].filter((b) => b.length);
+      depthInFlight++;
+      const markNoBook = (r) => {
         const key = `${r.sym}|${r.buy.ex}|${r.sell.ex}`;
-        depthAttempted.add(key);
-        return { sym: r.sym, buy: r.buy.ex, sell: r.sell.ex };
-      });
+        if (depthCacheTag[key] !== tag) {
+          depthCache[key] = { noBook: true, netProfitKrw: 0, netRoiPct: 0, totalQty: 0 };
+          depthCacheTag[key] = tag;
+          depthSig[key] = "";
+          depthAt[key] = 0;
+        }
+      };
       try {
-        const res = await fetch("api/depth_batch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pairs }),
-        });
-        const j = await res.json();
-        if (seq !== depthBatchSeq) return;
-        if (!j.ok) {
-          for (const r of pending) {
-            const key = `${r.sym}|${r.buy.ex}|${r.sell.ex}`;
-            if (!depthCache[key]) depthCache[key] = { noBook: true, netProfitKrw: 0, netRoiPct: 0, totalQty: 0 };
+        for (const batch of batches) {
+          if (tag !== depthTag()) return;   // 그 사이 시세·자본금이 바뀌면 이전 계산 결과는 버린다
+          const pairs = batch.map((r) => ({ sym: r.sym, buy: r.buy.ex, sell: r.sell.ex }));
+          try {
+            const res = await fetchWithTimeout("api/depth_batch", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ pairs }),
+            }, 15000);
+            const j = await res.json();
+            if (tag !== depthTag()) return;
+            if (!j.ok) {
+              for (const r of batch) markNoBook(r);
+              invalidateRoutes();
+              if (!skipRender) render();
+              continue;
+            }
+            let updated = false;
+            const newMatches = [];
+            for (const r of batch) {
+              const key = `${r.sym}|${r.buy.ex}|${r.sell.ex}`;
+              const b = j.books?.[key];
+              if (!b) {
+                markNoBook(r);
+                updated = true;
+                continue;
+              }
+              const m = calcMatchedDepth(r.sym, r.buy.ex, r.sell.ex, b.buy?.asks, b.sell?.bids);
+              depthCache[key] = m;
+              depthCacheTag[key] = tag;
+              if (!m.noBook) {
+                const sig = pairPriceSig(r.sym, r.buy.ex, r.sell.ex);
+                depthSig[key] = sig || `${Number(r.buy.buyKrw).toFixed(4)}|${Number(r.sell.sellKrw).toFixed(4)}`;
+                depthAt[key] = Date.now();
+              } else {
+                depthSig[key] = "";
+                depthAt[key] = 0;
+              }
+              newMatches.push({ sym: r.sym, buyEx: r.buy.ex, sellEx: r.sell.ex, m });
+              updated = true;
+            }
+            if (updated) invalidateRoutes();
+            if (newMatches.length) recordShownMatches(newMatches);
+            if (updated && !skipRender) {
+              render();
+            }
+          } catch (e) {
+            if (tag !== depthTag()) return;
+            for (const r of batch) markNoBook(r);
+            invalidateRoutes();
+            if (!skipRender) render();
           }
-          if (!skipRender) render();
-          return;
         }
-        let updated = false;
-        const newMatches = [];
-        for (const r of pending) {
-          const key = `${r.sym}|${r.buy.ex}|${r.sell.ex}`;
-          const b = j.books?.[key];
-          if (!b) {
-            depthCache[key] = { noBook: true, netProfitKrw: 0, netRoiPct: 0, totalQty: 0 };
-            updated = true;
-            continue;
-          }
-          const m = calcMatchedDepth(r.sym, r.buy.ex, r.sell.ex, b.buy?.asks, b.sell?.bids);
-          depthCache[key] = m;
-          newMatches.push({ sym: r.sym, buyEx: r.buy.ex, sellEx: r.sell.ex, m });
-          updated = true;
-        }
-        if (newMatches.length) record30kMatches(newMatches);
-        if (updated && !skipRender) {
-          render();
-        }
-      } catch (e) {
-        for (const r of pending) {
-          const key = `${r.sym}|${r.buy.ex}|${r.sell.ex}`;
-          if (!depthCache[key]) depthCache[key] = { noBook: true, netProfitKrw: 0, netRoiPct: 0, totalQty: 0 };
-        }
-        if (!skipRender) render();
+      } finally {
+        depthInFlight = Math.max(0, depthInFlight - 1);
       }
     }
 
-    function renderObSide(title, exKey, book, isBuySide, maxMatchedIdx) {
+    function renderObSide(title, exKey, book, isBuySide, maxMatchedIdx, usdtMode) {
       const exMap = dataState.exchanges || {};
       const isGlobal = exMap[exKey]?.region === "GLOBAL";
       const conv = getConvRates();
@@ -2226,12 +3728,25 @@
         const p = x[0];
         const q = x[1];
         const krwTotal = isGlobal ? p * rate * q : p * q;
+        const usdtTotal = p * q;
         const w = Math.min(100, Math.round(((p * q) / maxVal) * 100));
-        const pStr = isGlobal
-          ? `${fmtKrw(p * rate).replace("원", "")}<span style="display:block;font-size:9.5px;font-weight:500;color:var(--muted)">${fmtUsdt(p)}</span>`
-          : fmtKrw(p).replace("원", "");
+        let pStr;
+        let totStr;
+        if (usdtMode) {
+          // 🌍 해외↔해외 상세 시트: 호가·금액 모두 테더(USDT)
+          pStr = fmtUsdtNum(p, 0);
+          totStr = usdtTotal >= 1000000 ? (usdtTotal / 1000000).toFixed(1) + "M"
+            : usdtTotal >= 1000 ? (usdtTotal / 1000).toFixed(1) + "K"
+            : usdtTotal >= 1 ? usdtTotal.toFixed(2)
+            : usdtTotal >= 0.01 ? usdtTotal.toFixed(4)
+            : usdtTotal > 0 ? usdtTotal.toFixed(Math.min(12, usdtAdaptiveDp(usdtTotal))) : "0";
+        } else {
+          pStr = isGlobal
+            ? `${fmtKrw(p * rate).replace("원", "")}<span style="display:block;font-size:9.5px;font-weight:500;color:var(--muted)">${fmtUsdt(p)}</span>`
+            : fmtKrw(p).replace("원", "");
+          totStr = krwTotal >= 100000000 ? (krwTotal / 100000000).toFixed(1) + "억" : krwTotal >= 10000 ? Math.round(krwTotal / 10000).toLocaleString("ko-KR") + "만" : Math.round(krwTotal).toLocaleString("ko-KR") + "원";
+        }
         const qStr = q >= 10000 ? (q / 10000).toFixed(1) + "만" : q >= 100 ? Math.round(q).toLocaleString("ko-KR") : q >= 1 ? q.toFixed(1) : q.toFixed(3);
-        const totStr = krwTotal >= 100000000 ? (krwTotal / 100000000).toFixed(1) + "억" : krwTotal >= 10000 ? Math.round(krwTotal / 10000).toLocaleString("ko-KR") + "만" : Math.round(krwTotal).toLocaleString("ko-KR") + "원";
         return `<div class="ob-row ${cls} ${matched ? "ob-matched" : ""} mono">
           <div class="ob-bar" style="width:${w}%"></div>
           <span class="p">${pStr}</span>
@@ -2244,7 +3759,7 @@
           <span style="display:inline-flex;align-items:center;gap:5px">${exIcon(exKey)}<span>${title} · ${exMap[exKey]?.name || exKey}</span></span>
           <span style="color:var(--muted);font-weight:600">${isGlobal ? "USDT" : "KRW"}</span>
         </div>
-        <div class="ob-cols"><span>호가</span><span style="text-align:right">수량</span><span style="text-align:right">금액(원)</span></div>
+        <div class="ob-cols"><span>호가</span><span style="text-align:right">수량</span><span style="text-align:right">금액(${usdtMode ? "USDT" : "원"})</span></div>
         ${asks.length ? asks.map(({ x, idx }) => rowHtml(x, "ob-ask", isBuySide && idx <= maxMatchedIdx)).join("") : '<div style="font-size:12px;color:var(--muted);padding:8px 0">매도 호가 없음</div>'}
         <div class="ob-sep"></div>
         ${bids.length ? bids.map(({ x, idx }) => rowHtml(x, "ob-bid", !isBuySide && idx <= maxMatchedIdx)).join("") : '<div style="font-size:12px;color:var(--muted);padding:8px 0">매수 호가 없음</div>'}
@@ -2254,6 +3769,7 @@
     async function openOrderbook(sym, buyEx, sellEx, infoText, isRefresh = false) {
       activeOb = { sym, buyEx, sellEx, infoText: infoText || "" };
       const exMap = dataState.exchanges || {};
+      const globalPair = isGlobalExPair(buyEx, sellEx);
       const modal = document.getElementById("obModal");
       const rBtn = document.getElementById("obRefreshBtn");
       document.getElementById("obTitle").innerHTML = `${coinLogoHtml(sym, true)}<span>${escapeHtml(sym)} 실시간 오더북</span>`;
@@ -2266,19 +3782,47 @@
         rBtn.textContent = "···";
       }
       try {
-        const res = await fetch(`api/orderbook?sym=${encodeURIComponent(sym)}&buy=${encodeURIComponent(buyEx)}&sell=${encodeURIComponent(sellEx)}`);
+        const res = await fetchWithTimeout(`api/orderbook?sym=${encodeURIComponent(sym)}&buy=${encodeURIComponent(buyEx)}&sell=${encodeURIComponent(sellEx)}`, {}, 15000);
         const j = await res.json();
         if (!j.ok) throw new Error(j.error || "조회 실패");
         if (!activeOb || activeOb.sym !== sym || activeOb.buyEx !== buyEx || activeOb.sellEx !== sellEx) return;
         const m = calcMatchedDepth(sym, buyEx, sellEx, j.buy?.asks, j.sell?.bids);
-        depthCache[`${sym}|${buyEx}|${sellEx}`] = m;
+        const obKey = `${sym}|${buyEx}|${sellEx}`;
+        depthCache[obKey] = m;
+        depthCacheTag[obKey] = depthTag();
+        if (!m.noBook) {
+          depthSig[obKey] = pairPriceSig(sym, buyEx, sellEx);
+          depthAt[obKey] = Date.now();
+        } else {
+          depthSig[obKey] = "";
+          depthAt[obKey] = 0;
+        }
+        invalidateRoutes();
         const cardLine = document.getElementById(`depth-${sym}-${buyEx}-${sellEx}`);
         if (cardLine) {
           cardLine.classList.toggle("ok", m.netProfitKrw > 0);
           cardLine.innerHTML = renderDepthLineHtml(sym, buyEx, sellEx);
         }
         const matchHtml = m.totalQty > 0 && m.netProfitKrw > 0
-          ? `<div class="ob-match-box">
+          ? (globalPair
+            ? `<div class="ob-match-box">
+                <div class="ob-match-top">
+                  <span><b>실질 호가 매칭</b> (거래·출금수수료 차감 · ${m.ticksBuy}×${m.ticksSell}틱)</span>
+                  <span class="ob-match-net mono">+${(Number(m.totalBuyUsdt) > 0 ? (Number(m.netProfitUsdt) / Number(m.totalBuyUsdt)) * 100 : m.netRoiPct).toFixed(2)}% (${fmtUsdtProfit(m.netProfitUsdt)})</span>
+                </div>
+                <div class="ob-match-sub mono">
+                  <span>${m.isFullCap ? `${fmtUsdtAmt((Number(amount) || 0) / usdtConvSafe().ask)} 전액 매칭` : `${fmtUsdtAmt((Number(amount) || 0) / usdtConvSafe().ask)} 중 ${fmtUsdtAmt(m.totalBuyUsdt)}만 매칭`} · ${fmtQtyShort(m.totalQty)} ${sym}</span>
+                  <span>매수 ${fmtUsdtAmt(m.totalBuyUsdt)} → 매도 ${fmtUsdtAmt(m.totalSellUsdt)}</span>
+                </div>
+                <div class="ob-match-sub mono">
+                  <span>거래수수료 ${fmtUsdtAmt(m.feeUsdt)} · 출금비 ${fmtUsdtAmt(m.fixedWdUsdt)}</span>
+                </div>
+                <div class="ob-match-sub mono" style="margin-top:4px;color:var(--text)">
+                  <span>매수 가능 상한: <b>~${fmtUsdtPrice(m.maxBuyRaw)}</b></span>
+                  <span>매도 가능 하한: <b>${fmtUsdtPrice(m.minSellRaw)}~</b></span>
+                </div>
+              </div>`
+            : `<div class="ob-match-box">
               <div class="ob-match-top">
                 <span><b>실질 호가 매칭</b> (거래·출금수수료 차감 · ${m.ticksBuy}×${m.ticksSell}틱)</span>
                 <span class="ob-match-net mono">+${m.netRoiPct.toFixed(2)}% (+${m.netProfitKrw.toLocaleString("ko-KR")}원)</span>
@@ -2291,7 +3835,7 @@
                 <span>매수 가능 상한: <b>~${m.maxBuyText}</b></span>
                 <span>매도 가능 하한: <b>${m.minSellText}~</b></span>
               </div>
-            </div>`
+            </div>`)
           : `<div class="ob-match-box empty">
               <div class="ob-match-top">
                 <span><b>실질 호가 매칭</b></span>
@@ -2302,8 +3846,8 @@
         document.getElementById("obSub").textContent = `${exMap[buyEx]?.name || buyEx} → ${exMap[sellEx]?.name || sellEx} · ${infoText ? infoText + " · " : ""}${j.fetched_at}`;
         document.getElementById("obBody").innerHTML =
           matchHtml +
-          renderObSide("1. 매수 거래소", buyEx, j.buy, true, m.maxMatchedAskIdx) +
-          renderObSide("2. 매도 거래소", sellEx, j.sell, false, m.maxMatchedBidIdx);
+          renderObSide("1. 매수 거래소", buyEx, j.buy, true, m.maxMatchedAskIdx, globalPair) +
+          renderObSide("2. 매도 거래소", sellEx, j.sell, false, m.maxMatchedBidIdx, globalPair);
       } catch (e) {
         if (!isRefresh) {
           document.getElementById("obBody").innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--red)">호가창을 불러오지 못했어요. 다시 시도해 주세요.</div>`;
@@ -2331,7 +3875,7 @@
     }
     boardEl.addEventListener("pointerdown", (e) => {
       if (e.button && e.button !== 0) return;
-      if (e.target.closest(".fav-btn, .log-del-bar, .route-hide-bar")) return;
+      if (e.target.closest(".fav-btn, .pin-btn, .log-del-bar, .route-hide-bar")) return;
       const logCard = e.target.closest(".card[data-log-id]");
       if (logCard) {
         const logId = Number(logCard.dataset.logId);
@@ -2358,7 +3902,7 @@
           suppressNextBoardClickUntil = Date.now() + 500;
           pendingHideKey = hideKey;
           render();
-        }, 1000);
+        }, 500);
       }
     });
     boardEl.addEventListener("pointermove", (e) => {
@@ -2377,6 +3921,16 @@
       if (Date.now() < suppressNextBoardClickUntil) {
         suppressNextBoardClickUntil = 0;
         e.stopPropagation();
+        return;
+      }
+      if (e.target.closest(".go-retry-btn")) {
+        e.stopPropagation();
+        fetchGlobalOnlyArbs(true);
+        return;
+      }
+      if (e.target.closest(".logs-entry-btn")) {
+        e.stopPropagation();
+        toggleLogsMode();
         return;
       }
       if (e.target.closest(".route-hide-reset")) {
@@ -2434,6 +3988,30 @@
         render();
         return;
       }
+      const pinBtn = e.target.closest(".pin-btn");
+      if (pinBtn) {
+        e.stopPropagation();
+        const pinId = Number(pinBtn.dataset.pinId);
+        const curLog = logs30k.find((x) => Number(x.id) === pinId);
+        if (!curLog) return;
+        const nextPinned = Number(curLog.pinned) === 1 ? 0 : 1;
+        curLog.pinned = nextPinned;
+        render();
+        try {
+          const pinRes = await fetch("api/log_pin", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: pinId, pinned: nextPinned }),
+          });
+          const pinJson = await pinRes.json();
+          if (!pinJson || !pinJson.ok) throw new Error("pin failed");
+          curLog.pinned = Number(pinJson.pinned) ? 1 : 0;
+        } catch (err) {
+          curLog.pinned = nextPinned ? 0 : 1;
+        }
+        render();
+        return;
+      }
       const favBtn = e.target.closest(".fav-btn");
       if (favBtn) {
         e.stopPropagation();
@@ -2462,15 +4040,39 @@
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
         refreshPrices();
+        // 화면에 돌아와 방금 갱신했으면 자동갱신 타이머를 다시 맞춰 곧바로 중복 갱신하지 않게 한다
+        if (autoTimer) startAutoRefresh();
         if (activeOb) openOrderbook(activeOb.sym, activeOb.buyEx, activeOb.sellEx, activeOb.infoText, true);
       }
     });
 
     applyDashVisibility();
     fetchLogs30k();
-    refreshPrices();
     render();
     startAutoRefresh();
+    refreshPrices();
+    if (mode === "global_only") fetchGlobalOnlyArbs();
+  </script>
+
+  <script>
+    /* [arb-app 전용] localStorage 설정을 네이티브 ArbMonitorService(SharedPreferences)에 동기화 */
+    (function () {
+      var KEYS = ["arb_muted_ex", "arb_hidden_syms", "arb_hidden_routes", "arb_amt_unit", "arb_amount", "arb_amount_usdt", "arb_alerts_enabled"];
+      function readLs(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+      function arbSyncNativeSettings() {
+        try {
+          if (!window.ArbNative || typeof window.ArbNative.syncSettings !== "function") return;
+          var o = {};
+          for (var i = 0; i < KEYS.length; i++) { var v = readLs(KEYS[i]); if (v !== null) o[KEYS[i]] = v; }
+          window.ArbNative.syncSettings(JSON.stringify(o));
+        } catch (e) {}
+      }
+      window.__arbSyncNativeSettings = arbSyncNativeSettings;
+      setInterval(arbSyncNativeSettings, 1500);
+      document.addEventListener("visibilitychange", arbSyncNativeSettings);
+      window.addEventListener("pagehide", arbSyncNativeSettings);
+      setTimeout(arbSyncNativeSettings, 300);
+    })();
   </script>
 </body>
 </html>
