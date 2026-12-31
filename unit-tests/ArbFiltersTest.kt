@@ -96,6 +96,91 @@ object ArbFiltersTest {
         check("mini JSON: TSLAX, BEG, AAPLON detected", parsed.containsAll(listOf("TSLAX", "BEG", "AAPLON")) && parsed.size == 3, parsed.toString())
         check("mini JSON: ONDO/STPT not detected", !parsed.contains("ONDO") && !parsed.contains("STPT"))
 
+        println("[7] v1.3 체인 정규화·컨트랙트·엘뱅크 assetConfigs")
+        check("normChain erc20 -> ETH", ArbFilters.normChain("erc20") == "ETH")
+        check("normChain BASEEVM -> BASE", ArbFilters.normChain("BASEEVM") == "BASE")
+        check("normChain Ethereum -> ETH", ArbFilters.normChain("Ethereum") == "ETH")
+        check("lbankNormChain bep20(bsc) -> BSC", ArbFilters.lbankNormChain("bep20(bsc)") == "BSC")
+        check("lbankNormChain solana -> SOL", ArbFilters.lbankNormChain("solana") == "SOL")
+        check("lbankNormChain KATAN alias -> KAT", ArbFilters.lbankNormChain("KATAN") == "KAT")
+        check("cleanContract evm lowercase", ArbFilters.cleanContract("0x9D38F670D15C14716BE1F109A4F453E966A2B6D4") == "0x9d38f670d15c14716be1f109a4f453e966a2b6d4")
+        check("cleanContract zero -> null", ArbFilters.cleanContract("0x0000000000000000000000000000000000000000") == null)
+        check("cleanContract solana base58", ArbFilters.cleanContract("HuAXPyDWDaMYFKuwQHpqL1oPnj93zdzWmtvFGzCeCUa7") == "HuAXPyDWDaMYFKuwQHpqL1oPnj93zdzWmtvFGzCeCUa7")
+        val quidJson = """{"result":"true","data":[{"assetCode":"quid","chainName":"erc20","canDraw":true,"canDeposit":true,"contractInfo":"0x9d38f670d15c14716be1f109a4f453e966a2b6d4"}]}"""
+        val maskJson = """{"result":"true","data":[{"assetCode":"mask","chainName":"solana","canDraw":true,"canDeposit":true,"contractInfo":"HuAXPyDWDaMYFKuwQHpqL1oPnj93zdzWmtvFGzCeCUa7"}]}"""
+        val offJson = """{"result":"true","data":[{"assetCode":"x","chainName":"erc20","canDraw":false,"canDeposit":false,"contractInfo":""}]}"""
+        val cq = ArbFilters.parseLbankAssetChains(quidJson)
+        val cm = ArbFilters.parseLbankAssetChains(maskJson)
+        val coff = ArbFilters.parseLbankAssetChains(offJson)
+        check("QUID -> ETH with contract", cq["ETH"]?.dep == true && cq["ETH"]?.wd == true && cq["ETH"]?.ct == "0x9d38f670d15c14716be1f109a4f453e966a2b6d4", cq.toString())
+        check("MASK -> SOL with contract", cm["SOL"]?.dep == true && cm["SOL"]?.ct?.startsWith("HuAX") == true, cm.toString())
+        check("canDeposit/canDraw false -> dep/wd false", coff["ETH"]?.dep == false && coff["ETH"]?.wd == false, coff.toString())
+
+        println("[8] v1.3 고팍스 공지 파싱(정적 2649·마이그레이션)")
+        val gpPage = """[
+          {"id":2600,"title":"[공지] 가상자산 전체 입출금 일시 중단 안내","createdAt":"2026-12-01T00:00:00.000Z","content":"<p>이용자 자산 보호를 위해 전체 입출금을 중단합니다.</p>"},
+          {"id":2649,"title":"[공지] 일부 가상자산 입출금 서비스 재개 안내","createdAt":"2026-12-28T01:21:26.000Z","content":"<p>일부 가상자산의 입출금 서비스를 재개합니다.</p>"},
+          {"id":2652,"title":"[공지] 크레딧코인(CTC) 리브랜딩 및 토큰 스왑으로 인한 입출금 일시 중단 안내","createdAt":"2026-12-28T08:46:44.000Z","content":"<p>입출금 중단 대상: 크레딧코인(CTC)</p>"},
+          {"id":2650,"title":"[입출금] 테스트코인(TST) 입출금 중단 안내","createdAt":"2026-12-29T00:00:00.000Z","content":"<p>입출금 중단 대상: 테스트코인(TST)</p>"},
+          {"id":2651,"title":"[입출금] 에스티오체인(STOC) 입출금 중단 안내 (완료)","createdAt":"2026-12-29T05:00:00.000Z","content":""},
+          {"id":2654,"title":"[입출금] 테스트완료코인(ZZZ) 입출금 중단 안내 (완료)","createdAt":"2026-12-29T06:00:00.000Z","content":"<p>중단합니다</p>"}
+        ]"""
+        val gp = ArbFilters.parseGopaxNoticesDw(listOf(gpPage))
+        check("gopax base [0,0] after global halt", gp.base[0] == 0 && gp.base[1] == 0, gp.base.toList().toString())
+        check("gopax 2649 ETH [1,1]", gp.states["ETH"]?.toList() == listOf(1, 1), gp.states["ETH"]?.toList().toString())
+        check("gopax 2649 CVC [0,1]", gp.states["CVC"]?.toList() == listOf(0, 1), gp.states["CVC"]?.toList().toString())
+        check("gopax 2649 BCH [1,0]", gp.states["BCH"]?.toList() == listOf(1, 0), gp.states["BCH"]?.toList().toString())
+        check("gopax 2649 ADD [0,0]", gp.states["ADD"]?.toList() == listOf(0, 0), gp.states["ADD"]?.toList().toString())
+        check("gopax 2649 BTC [1,1]", gp.states["BTC"]?.toList() == listOf(1, 1), gp.states["BTC"]?.toList().toString())
+        check("gopax CTC halted [0,0] by swap notice", gp.states["CTC"]?.toList() == listOf(0, 0), gp.states["CTC"]?.toList().toString())
+        check("gopax TST [0,0]", gp.states["TST"]?.toList() == listOf(0, 0), gp.states["TST"]?.toList().toString())
+        check("gopax (완료) ZZZ ignored (no state)", gp.states["ZZZ"] == null, gp.states["ZZZ"]?.toList().toString())
+        check("gopax (완료) STOC not changed (stays 2649 dep-only [1,0])", gp.states["STOC"]?.toList() == listOf(1, 0), gp.states["STOC"]?.toList().toString())
+        check("gopax migration syms contains CTC", gp.migrationSyms.contains("CTC"), gp.migrationSyms.toString())
+        check("gopax migration syms excludes ETH/TST", !gp.migrationSyms.contains("ETH") && !gp.migrationSyms.contains("TST"), gp.migrationSyms.toString())
+
+        println("[9] v1.3 OKX 마이그레이션 공지")
+        val nowSec = 1798760000L
+        fun okxPage(title: String, ageDays: Long): String {
+            val ms = (nowSec - ageDays * 86400L) * 1000L
+            return """{"code":"0","data":[{"details":[{"title":"$title","pTime":"$ms"}]}]}"""
+        }
+        check("okx active ZIL migration detected", ArbFilters.parseOkxMigrationSyms(listOf(okxPage("OKX to support ZIL crypto migration", 2)), nowSec).contains("ZIL"))
+        check("okx completed migration not blocked", ArbFilters.parseOkxMigrationSyms(listOf(okxPage("OKX to support ZIL crypto migration", 2), okxPage("OKX has completed ZIL crypto migration", 1)), nowSec).isEmpty())
+        check("okx migration older than 21d ignored", ArbFilters.parseOkxMigrationSyms(listOf(okxPage("OKX to support VELODROME crypto migration", 30)), nowSec).isEmpty())
+        check("okx delist announcement ignored", ArbFilters.parseOkxMigrationSyms(listOf(okxPage("OKX to delist SOPH and LRC spot trading pairs", 1)), nowSec).isEmpty())
+
+        println("[10] v1.3 바이낸스 CMS 157 점검 공지")
+        val bnList = """{"code":"000000","data":{"catalogs":[{"articles":[
+          {"id":11,"title":"Wallet Maintenance for Bitcoin (BTC) Network - 2026-12-31","code":"c11","releaseDate":1},
+          {"id":12,"title":"Binance Completes Integration of USDC (USDC) and Tether (USDT) on Monad (MON) Network - 2026-12-31","code":"c12","releaseDate":1},
+          {"id":13,"title":"Wallet Maintenance for Bitcoin (BTC) Network - 2026-12-20","code":"c13","releaseDate":1}
+        ]}]}}"""
+        val bnNow = 1798709400L // 2026-12-31 09:30:00 UTC
+        val cands = ArbFilters.binanceMaintenanceCandidates(bnList, bnNow)
+        check("binance candidate: today BTC maintenance only", cands.size == 1 && cands[0].code == "c11" && cands[0].kind == "maintenance", cands.toString())
+        val bnDetail = """{"code":"000000","data":{"body":{"node":"element","tag":"div","child":[{"node":"text","text":"Deposits and withdrawals of BTC will be suspended at 2026-12-31 09:00 (UTC) for about one hour."}]}}}"""
+        check("binance detail active inside window", ArbFilters.binanceDetailActive(cands[0].title, bnDetail, bnNow))
+        check("binance detail inactive after window", !ArbFilters.binanceDetailActive(cands[0].title, bnDetail, 1798714801L))
+
+        println("[11] v1.3 3배 괴리·신원 확인·체인 갈림")
+        val med = ArbFilters.median(listOf(100.0, 105.0, 310.0, 102.0))
+        check("median of 4 = 103.5", Math.abs(med - 103.5) < 1e-9, med.toString())
+        check("priceDiverged 100 vs 310 (3.1x) true", ArbFilters.priceDiverged(100.0, 310.0, med))
+        check("priceDiverged 100 vs 105 false", !ArbFilters.priceDiverged(100.0, 105.0, med))
+        check("priceDiverged median-off (30 vs 31, med 100) true", ArbFilters.priceDiverged(30.0, 31.0, 100.0))
+        val ca = setOf("0xaaa")
+        val cb = setOf("0xbbb")
+        check("same contract -> confirmed", ArbFilters.isIdentityConfirmedSame(ca, ca, emptySet(), emptySet()))
+        check("different contracts -> not confirmed", !ArbFilters.isIdentityConfirmedSame(ca, cb, setOf("ETH"), setOf("ETH")))
+        check("one side contract only -> not confirmed", !ArbFilters.isIdentityConfirmedSame(ca, emptySet(), setOf("ETH"), setOf("ETH")))
+        check("no contracts, chain overlap -> confirmed", ArbFilters.isIdentityConfirmedSame(emptySet(), emptySet(), setOf("ETH"), setOf("ETH", "SOL")))
+        check("no contracts, chains disjoint -> not confirmed", !ArbFilters.isIdentityConfirmedSame(emptySet(), emptySet(), setOf("ETH"), setOf("SOL")))
+        check("chainSplit CTC vs ETH true", ArbFilters.isChainSplit(listOf(setOf("CTC"), setOf("ETH"), emptySet())))
+        check("chainSplit ETH & ETH false", !ArbFilters.isChainSplit(listOf(setOf("ETH"), setOf("ETH"), emptySet())))
+        val prio = ArbFilters.lbankProbePriority(mapOf("QUID" to 100.0, "AAA" to 100.0, "BBB" to 200.0), mapOf("upbit" to mapOf("QUID" to 1000.0, "AAA" to 110.0, "BBB" to 100.0)))
+        check("lbankProbePriority QUID first (10x), then BBB (2x), AAA", prio.first() == "QUID" && prio[1] == "BBB", prio.toString())
+
         if (args.isNotEmpty()) {
             val live = File(args[0]).readText()
             val t0 = System.currentTimeMillis()

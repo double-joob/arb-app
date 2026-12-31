@@ -1,5 +1,6 @@
 package com.doublejoob.arbapp
 
+import android.content.SharedPreferences
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -25,7 +26,9 @@ object ArbMarket {
         val vol: Double,
         val depOk: Int,
         val wdOk: Int,
-        val wdFeeCoin: Double? = null
+        val wdFeeCoin: Double? = null,
+        val chains: Set<String> = emptySet(),
+        val contracts: Set<String> = emptySet()
     )
 
     data class Book(val asks: List<DoubleArray>, val bids: List<DoubleArray>)
@@ -96,15 +99,15 @@ object ArbMarket {
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
-    private fun get(client: OkHttpClient, url: String, timeoutSec: Long = 8): String {
-        val req = Request.Builder()
+    private fun get(client: OkHttpClient, url: String, timeoutSec: Long = 8, headers: Map<String, String> = emptyMap()): String {
+        val b = Request.Builder()
             .url(url)
             .header("User-Agent", UA)
             .header("Accept", "application/json, text/plain, */*")
             .header("Accept-Language", "ko-KR,ko;q=0.9,en;q=0.8")
             .header("Cache-Control", "no-cache")
-            .build()
-        val call = client.newCall(req)
+        for ((k, v) in headers) b.header(k, v)
+        val call = client.newCall(b.build())
         call.timeout().timeout(timeoutSec, TimeUnit.SECONDS)
         call.execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
@@ -112,8 +115,21 @@ object ArbMarket {
         }
     }
 
-    private fun softGet(client: OkHttpClient, url: String, timeoutSec: Long = 8): String? {
-        return try { get(client, url, timeoutSec) } catch (e: Exception) { null }
+    private fun softGet(client: OkHttpClient, url: String, timeoutSec: Long = 8, headers: Map<String, String> = emptyMap()): String? {
+        return try { get(client, url, timeoutSec, headers) } catch (e: Exception) { null }
+    }
+
+    /** 여러 URL을 병렬로 받아 순서대로 돌려준다(실패·시간초과는 null). */
+    private fun getMany(client: OkHttpClient, urls: List<String>, timeoutSec: Long = 6, headers: Map<String, String> = emptyMap()): List<String?> {
+        if (urls.isEmpty()) return emptyList()
+        val pool = Executors.newFixedThreadPool(Math.min(4, urls.size))
+        try {
+            val tasks = urls.map { u -> Callable<String?> { softGet(client, u, timeoutSec, headers) } }
+            val futs = pool.invokeAll(tasks, (timeoutSec + 2) * 1000L, TimeUnit.MILLISECONDS)
+            return futs.map { f -> if (f.isDone && !f.isCancelled) try { f.get() } catch (e: Exception) { null } else null }
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     // ---------- 거래소별 시세 스냅샷 ----------
@@ -240,6 +256,8 @@ object ArbMarket {
         val tickers = JSONObject(get(client, "https://api.korbit.co.kr/v2/tickers", 6))
         val statusMap = HashMap<String, IntArray>()
         val feeMap = HashMap<String, Double>()
+        val chainMap = HashMap<String, Set<String>>()
+        val contractMap = HashMap<String, Set<String>>()
         val curRes = softGet(client, "https://api.korbit.co.kr/v2/currencies", 5)
         if (curRes != null) {
             try {
@@ -252,6 +270,8 @@ object ArbMarket {
                     var w = 0
                     var fee = Double.MAX_VALUE
                     var hasFee = false
+                    val chs = HashSet<String>()
+                    val cts = HashSet<String>()
                     for (j in 0 until nets.length()) {
                         val nn = nets.getJSONObject(j)
                         if (nn.optString("depositStatus") == "launched") d = 1
@@ -262,10 +282,14 @@ object ArbMarket {
                                 if (!fv.isNaN()) { hasFee = true; if (fv < fee) fee = fv }
                             }
                         }
+                        ArbFilters.normChain(nn.optString("name"))?.let { chs.add(it) }
+                        ArbFilters.cleanContract(nn.optString("contractAddress"))?.let { cts.add(it) }
                     }
                     if (cur.isNotEmpty()) {
                         statusMap[cur] = intArrayOf(d, w)
                         if (hasFee) feeMap[cur] = fee
+                        if (chs.isNotEmpty()) chainMap[cur] = chs
+                        if (cts.isNotEmpty()) contractMap[cur] = cts
                     }
                 }
             } catch (e: Exception) {
@@ -284,7 +308,7 @@ object ArbMarket {
             val v = n(x.opt("quoteVolume"))
             if (ask > 0 && bid > 0) {
                 val st = statusMap[sym] ?: intArrayOf(1, 1)
-                out[sym] = Row(ask, bid, round2(v / 1e8), st[0], st[1], feeMap[sym])
+                out[sym] = Row(ask, bid, round2(v / 1e8), st[0], st[1], feeMap[sym], chainMap[sym] ?: emptySet(), contractMap[sym] ?: emptySet())
             }
         }
         return out
@@ -372,6 +396,7 @@ object ArbMarket {
             }
         }
         val fee = JSONObject()
+        val net = JSONObject()
         if (assetsRaw != null) {
             try {
                 val arr = JSONArray(assetsRaw)
@@ -382,6 +407,12 @@ object ArbMarket {
                     if (!a.isNull("withdrawalFee") && a.optString("withdrawalFee") != "") {
                         val fv = a.optDouble("withdrawalFee", Double.NaN)
                         if (!fv.isNaN()) fee.put(cur, fv)
+                    }
+                    val nn = ArbFilters.normChain(a.optString("networkName"))
+                    if (nn != null) {
+                        val arrN = net.optJSONArray(cur) ?: JSONArray()
+                        arrN.put(nn)
+                        net.put(cur, arrN)
                     }
                 }
             } catch (e: Exception) {
@@ -398,6 +429,7 @@ object ArbMarket {
         meta.put("krw", krw)
         meta.put("vol", vol)
         meta.put("fee", fee)
+        meta.put("net", net)
         return meta
     }
 
@@ -511,6 +543,8 @@ object ArbMarket {
         }
         val now3 = System.currentTimeMillis() / 1000L
         val out = HashMap<String, Row>()
+        val dw = getGopaxDw(client)
+        val netObj = m.optJSONObject("net") ?: JSONObject()
         synchronized(gopaxBookLock) {
             for (sym in krwSyms) {
                 val bk = gopaxBooks[sym] ?: continue
@@ -520,14 +554,93 @@ object ArbMarket {
                 if (ask <= 0 && bid <= 0) continue
                 val vol = n(volObj.opt(sym))
                 val fee = if (feeObj.has(sym)) n(feeObj.opt(sym)) else null
-                out[sym] = Row(ask, bid, vol, 1, 1, fee)
+                val st = dw.states[sym] ?: dw.base
+                val chs = HashSet<String>()
+                val na = netObj.optJSONArray(sym)
+                if (na != null) for (i in 0 until na.length()) { val c = na.optString(i); if (c.isNotEmpty()) chs.add(c) }
+                out[sym] = Row(ask, bid, vol, st[0], st[1], fee, chs)
             }
         }
         return out
     }
 
+    // ---------- 공지 기반 입출금 필터 (backend.js / app.py 이식) ----------
+    data class DwState(val base: IntArray, val states: Map<String, IntArray>, val migrationSyms: Set<String> = emptySet())
+
+    private const val NOTICE_TTL_MS = 420_000L
+    @Volatile private var gopaxDwCache: Pair<Long, DwState>? = null
+    @Volatile private var okxMigCache: Pair<Long, Set<String>>? = null
+    @Volatile private var binanceMaintCache: Pair<Long, Set<String>>? = null
+
+    private fun getGopaxDw(client: OkHttpClient): DwState {
+        val now = System.currentTimeMillis()
+        gopaxDwCache?.let { if (now - it.first < NOTICE_TTL_MS) return it.second }
+        val pages = getMany(client, (0 until 4).map { "https://api.gopax.co.kr/notices?limit=20&page=$it" }, 6)
+        if (pages.any { it != null }) {
+            try {
+                val dw = ArbFilters.parseGopaxNoticesDw(pages)
+                val res = DwState(dw.base, dw.states, dw.migrationSyms)
+                gopaxDwCache = Pair(now, res)
+                return res
+            } catch (e: Exception) {
+            }
+        }
+        return gopaxDwCache?.second ?: DwState(intArrayOf(1, 1), emptyMap(), emptySet())
+    }
+
+    /** 공지 기반 마이그레이션·중단 종목(OKX migration + 고팍스 스왑/리브랜딩 중단 + 바이낸스 점검) — 7분 캐시 공유. */
+    fun noticeMigrationSyms(client: OkHttpClient, nowSec: Long): Set<String> {
+        val out = LinkedHashSet<String>()
+        try { out.addAll(getOkxMigrationSyms(client, nowSec)) } catch (e: Exception) {}
+        try { out.addAll(getGopaxDw(client).migrationSyms) } catch (e: Exception) {}
+        try { out.addAll(getBinanceMaintenanceSyms(client, nowSec)) } catch (e: Exception) {}
+        return out
+    }
+
+    private fun getOkxMigrationSyms(client: OkHttpClient, nowSec: Long): Set<String> {
+        val now = System.currentTimeMillis()
+        okxMigCache?.let { if (now - it.first < NOTICE_TTL_MS) return it.second }
+        val pages = getMany(client, (1..3).map { "https://www.okx.com/api/v5/support/announcements?page=$it" }, 6)
+        if (pages.any { it != null }) {
+            try {
+                val syms = ArbFilters.parseOkxMigrationSyms(pages, nowSec)
+                okxMigCache = Pair(now, syms)
+                return syms
+            } catch (e: Exception) {
+            }
+        }
+        return okxMigCache?.second ?: emptySet()
+    }
+
+    private fun getBinanceMaintenanceSyms(client: OkHttpClient, nowSec: Long): Set<String> {
+        val now = System.currentTimeMillis()
+        binanceMaintCache?.let { if (now - it.first < NOTICE_TTL_MS) return it.second }
+        val hdr = mapOf("clienttype" to "web", "lang" to "en")
+        val pages = getMany(client, (1..2).map { "https://www.binance.com/bapi/composite/v1/public/cms/article/list/query?type=1&pageNo=$it&pageSize=50&catalogId=157" }, 6, hdr)
+        if (pages.any { it != null }) {
+            try {
+                val active = LinkedHashSet<String>()
+                for (p in pages) {
+                    val cands = ArbFilters.binanceMaintenanceCandidates(p, nowSec)
+                    for (c in cands) {
+                        val detail = softGet(client, "https://www.binance.com/bapi/composite/v1/public/cms/article/detail/query?articleCode=${c.code}", 6, hdr)
+                        if (detail != null && ArbFilters.binanceDetailActive(c.title, detail, nowSec)) {
+                            active.addAll(ArbFilters.binanceTitleSyms(c.title))
+                        }
+                    }
+                }
+                binanceMaintCache = Pair(now, active)
+                return active
+            } catch (e: Exception) {
+            }
+        }
+        return binanceMaintCache?.second ?: emptySet()
+    }
+
     private fun getOkx(client: OkHttpClient): Map<String, Row> {
         val j = JSONObject(get(client, "https://www.okx.com/api/v5/market/tickers?instType=SPOT", 6))
+        // 공지 기반 입출금 중단(crypto migration 진행 중 종목, 예: ZIL) — 7분 캐시
+        val migSyms = getOkxMigrationSyms(client, System.currentTimeMillis() / 1000L)
         val out = HashMap<String, Row>()
         out["USDT"] = Row(1.0, 1.0, 99999.0, 1, 1, null)
         val arr = j.optJSONArray("data") ?: JSONArray()
@@ -540,7 +653,10 @@ object ArbMarket {
             val ask = n(x.opt("askPx")).let { if (it > 0) it else p }
             val bid = n(x.opt("bidPx")).let { if (it > 0) it else p }
             val v = n(x.opt("volCcy24h"))
-            if (ask > 0 && bid > 0) out[sym] = Row(ask, bid, round2(v / 1e5), 1, 1, null)
+            if (ask > 0 && bid > 0) {
+                val blocked = migSyms.contains(sym)
+                out[sym] = Row(ask, bid, round2(v / 1e5), if (blocked) 0 else 1, if (blocked) 0 else 1, null)
+            }
         }
         return out
     }
@@ -549,6 +665,8 @@ object ArbMarket {
         val tickers = JSONObject(get(client, "https://api.bitget.com/api/v2/spot/market/tickers", 6))
         val statusMap = HashMap<String, IntArray>()
         val feeMap = HashMap<String, Double>()
+        val chainMap = HashMap<String, Set<String>>()
+        val contractMap = HashMap<String, Set<String>>()
         val cRes = softGet(client, "https://api.bitget.com/api/v2/spot/public/coins", 5)
         if (cRes != null) {
             try {
@@ -561,6 +679,8 @@ object ArbMarket {
                     var w = 0
                     var fee = Double.MAX_VALUE
                     var hasFee = false
+                    val chs = HashSet<String>()
+                    val cts = HashSet<String>()
                     for (j in 0 until chains.length()) {
                         val c = chains.getJSONObject(j)
                         if (c.optString("rechargeable").equals("true", true)) d = 1
@@ -571,10 +691,14 @@ object ArbMarket {
                                 if (!fv.isNaN()) { hasFee = true; if (fv < fee) fee = fv }
                             }
                         }
+                        ArbFilters.normChain(c.optString("chain"))?.let { chs.add(it) }
+                        ArbFilters.cleanContract(c.optString("contractAddress"))?.let { cts.add(it) }
                     }
                     if (cur.isNotEmpty()) {
                         statusMap[cur] = intArrayOf(d, w)
                         if (hasFee) feeMap[cur] = fee
+                        if (chs.isNotEmpty()) chainMap[cur] = chs
+                        if (cts.isNotEmpty()) contractMap[cur] = cts
                     }
                 }
             } catch (e: Exception) {
@@ -595,7 +719,7 @@ object ArbMarket {
             val v = n(x.opt("usdtVolume"))
             if (ask > 0 && bid > 0) {
                 val st = statusMap[sym] ?: intArrayOf(1, 1)
-                out[sym] = Row(ask, bid, round2(v / 1e5), st[0], st[1], feeMap[sym])
+                out[sym] = Row(ask, bid, round2(v / 1e5), st[0], st[1], feeMap[sym], chainMap[sym] ?: emptySet(), contractMap[sym] ?: emptySet())
             }
         }
         return out
@@ -604,6 +728,8 @@ object ArbMarket {
     private fun getGateio(client: OkHttpClient): Map<String, Row> {
         val tickers = JSONArray(get(client, "https://api.gateio.ws/api/v4/spot/tickers", 6))
         val statusMap = HashMap<String, IntArray>()
+        val chainMap = HashMap<String, Set<String>>()
+        val contractMap = HashMap<String, Set<String>>()
         val cRes = softGet(client, "https://api.gateio.ws/api/v4/spot/currencies", 5)
         if (cRes != null) {
             try {
@@ -621,6 +747,16 @@ object ArbMarket {
                         w = if (item.optBoolean("withdraw_disabled", false)) 0 else 1
                     }
                     statusMap[cur] = intArrayOf(d, w)
+                    val chs = HashSet<String>()
+                    val cts = HashSet<String>()
+                    val chains = item.optJSONArray("chains")
+                    if (chains != null) for (j in 0 until chains.length()) {
+                        val ch = chains.getJSONObject(j)
+                        ArbFilters.normChain(ch.optString("name"))?.let { chs.add(it) }
+                        ArbFilters.cleanContract(ch.optString("addr"))?.let { cts.add(it) }
+                    }
+                    if (chs.isNotEmpty()) chainMap[cur] = chs
+                    if (cts.isNotEmpty()) contractMap[cur] = cts
                 }
             } catch (e: Exception) {
             }
@@ -639,7 +775,7 @@ object ArbMarket {
             val v = n(x.opt("quote_volume"))
             if (ask > 0 && bid > 0) {
                 val st = statusMap[sym] ?: intArrayOf(1, 1)
-                out[sym] = Row(ask, bid, round2(v / 1e5), st[0], st[1], null)
+                out[sym] = Row(ask, bid, round2(v / 1e5), st[0], st[1], null, chainMap[sym] ?: emptySet(), contractMap[sym] ?: emptySet())
             }
         }
         return out
@@ -687,6 +823,109 @@ object ArbMarket {
             }
         }
         return out
+    }
+
+    // ---------- 엘뱅크 assetConfigs.do 건별 검증 (6시간 SharedPreferences 캐시) ----------
+    data class LbAsset(val ts: Long, val chains: Map<String, ArbFilters.LbChain>)
+
+    private const val KEY_LBANK_ASSETS = "arb_lbank_assets_v1"
+    private const val LBANK_ASSET_TTL_MS = 6 * 3600 * 1000L
+
+    private fun lbAssetsFromJson(raw: String?): MutableMap<String, LbAsset> {
+        val out = HashMap<String, LbAsset>()
+        if (raw.isNullOrBlank()) return out
+        try {
+            val root = JSONObject(raw)
+            val it = root.keys()
+            while (it.hasNext()) {
+                val sym = it.next().uppercase()
+                val o = root.optJSONObject(sym) ?: continue
+                val ts = o.optLong("ts", 0L)
+                val chObj = o.optJSONObject("chains") ?: continue
+                val chains = HashMap<String, ArbFilters.LbChain>()
+                val k2 = chObj.keys()
+                while (k2.hasNext()) {
+                    val nc = k2.next()
+                    val c = chObj.optJSONObject(nc) ?: continue
+                    chains[nc] = ArbFilters.LbChain(
+                        c.optBoolean("dep", false), c.optBoolean("wd", false),
+                        if (c.isNull("ct")) null else c.optString("ct", "").takeIf { it.isNotEmpty() }
+                    )
+                }
+                if (chains.isNotEmpty()) out[sym] = LbAsset(ts, chains)
+            }
+        } catch (e: Exception) {
+        }
+        return out
+    }
+
+    private fun lbAssetsToJson(m: Map<String, LbAsset>): String {
+        val root = JSONObject()
+        val now = System.currentTimeMillis()
+        for ((sym, a) in m) {
+            if (now - a.ts > 7 * 24 * 3600 * 1000L) continue
+            val o = JSONObject()
+            o.put("ts", a.ts)
+            val chObj = JSONObject()
+            for ((nc, c) in a.chains) {
+                val co = JSONObject()
+                co.put("dep", c.dep)
+                co.put("wd", c.wd)
+                if (c.ct != null) co.put("ct", c.ct) else co.put("ct", JSONObject.NULL)
+                chObj.put(nc, co)
+            }
+            o.put("chains", chObj)
+            root.put(sym, o)
+        }
+        return root.toString()
+    }
+
+    /** syms 중 캐시가 없거나 6시간 지난 것만 최대 maxNew개 병렬 조회해 캐시에 쌓는다(7일 보관). */
+    fun fetchLbankAssets(client: OkHttpClient, prefs: SharedPreferences, syms: List<String>, maxNew: Int = 8): Map<String, LbAsset> {
+        val cache = lbAssetsFromJson(prefs.getString(KEY_LBANK_ASSETS, null))
+        val now = System.currentTimeMillis()
+        val fresh = HashMap<String, LbAsset>()
+        val toFetch = ArrayList<String>()
+        val seen = HashSet<String>()
+        for (s0 in syms) {
+            val s = s0.trim().uppercase()
+            if (s.isEmpty() || !seen.add(s)) continue
+            val ent = cache[s]
+            if (ent != null && ent.chains.isNotEmpty() && now - ent.ts < LBANK_ASSET_TTL_MS) fresh[s] = ent
+            else if (toFetch.size < maxNew) toFetch.add(s)
+        }
+        if (toFetch.isNotEmpty()) {
+            val pool = Executors.newFixedThreadPool(Math.min(8, toFetch.size))
+            try {
+                val tasks = toFetch.map { s ->
+                    Callable<Pair<String, LbAsset?>> {
+                        val raw = softGet(client, "https://api.lbkex.com/v2/assetConfigs.do?assetCode=${s.lowercase()}&_=$now", 4)
+                        if (raw == null) return@Callable null
+                        val chains = ArbFilters.parseLbankAssetChains(raw)
+                        if (chains.isEmpty()) null else Pair(s, LbAsset(System.currentTimeMillis(), chains))
+                    }
+                }
+                val futs = pool.invokeAll(tasks, 5000L, TimeUnit.MILLISECONDS)
+                var changed = false
+                for (f in futs) {
+                    if (f.isDone && !f.isCancelled) {
+                        try {
+                            val r = f.get()
+                            if (r != null && r.second != null) {
+                                cache[r.first] = r.second!!
+                                fresh[r.first] = r.second!!
+                                changed = true
+                            }
+                        } catch (e: Exception) {
+                        }
+                    }
+                }
+                if (changed) prefs.edit().putString(KEY_LBANK_ASSETS, lbAssetsToJson(cache)).apply()
+            } finally {
+                pool.shutdownNow()
+            }
+        }
+        return fresh
     }
 
     private fun getFx(client: OkHttpClient): Double {
@@ -745,6 +984,8 @@ object ArbMarket {
             }
         }
         val out = HashMap<String, Row>()
+        // 공지 기반 입출금 중단(지갑 점검·네트워크 업그레이드 진행 중인 공지만) — 7분 캐시
+        val maintSyms = getBinanceMaintenanceSyms(client, System.currentTimeMillis() / 1000L)
         out["USDT"] = Row(1.0, 1.0, 99999.0, 1, 1, null)
         for (i in 0 until bt.length()) {
             val x = bt.getJSONObject(i)
@@ -754,7 +995,8 @@ object ArbMarket {
             val ask = n(x.opt("askPrice"))
             val bid = n(x.opt("bidPrice"))
             if (ask > 0 && bid > 0) {
-                out[sym] = Row(ask, bid, round2((volMap[s] ?: 0.0) / 1e5), 1, 1, null)
+                val blocked = maintSyms.contains(sym)
+                out[sym] = Row(ask, bid, round2((volMap[s] ?: 0.0) / 1e5), if (blocked) 0 else 1, if (blocked) 0 else 1, null)
             }
         }
         return out

@@ -57,7 +57,10 @@ class ArbMonitorService : Service() {
         val depOk: Int,
         val wdOk: Int,
         val wdFeeCoin: Double?,
-        val feePct: Double
+        val feePct: Double,
+        val midKrw: Double = 0.0,
+        val chains: Set<String> = emptySet(),
+        val contracts: Set<String> = emptySet()
     )
 
     private data class Cand(
@@ -292,6 +295,33 @@ class ArbMonitorService : Service() {
         val symSet = LinkedHashSet<String>()
         for (ex in alertEx) symSet.addAll((mkts[ex] ?: emptyMap()).keys)
 
+        // ---------- v1.3 공지·엘뱅크 assetConfigs·가격 괴리 준비 ----------
+        // 엘뱅크 종목별 체인·컨트랙트·입출금 상태: 가격 괴리가 큰 lbank 종목부터 최대 8개씩 조회(6시간 캐시)
+        val lbMids = HashMap<String, Double>()
+        val otherMids = HashMap<String, HashMap<String, Double>>()
+        for (ex in alertEx) {
+            val meta = ArbMarket.EXCHANGES[ex] ?: continue
+            val isGlobal = meta.region == "GLOBAL"
+            val m = if (ex == "lbank") lbMids else HashMap<String, Double>().also { otherMids[ex] = it }
+            for ((sym, row) in mkts[ex] ?: emptyMap()) {
+                val a = row.ask
+                val b = row.bid
+                val rawMid = if (a > 0 && b > 0) (a + b) / 2.0 else (if (a > 0) a else b)
+                if (rawMid > 0) m[sym.uppercase()] = if (isGlobal) rawMid * conv else rawMid
+            }
+        }
+        val lbAssets: Map<String, ArbMarket.LbAsset> = try {
+            val prio = ArbFilters.lbankProbePriority(lbMids, otherMids).take(40)
+            if (prio.isNotEmpty()) ArbMarket.fetchLbankAssets(client, prefs, prio) else emptyMap()
+        } catch (e: Exception) {
+            emptyMap()
+        }
+        val noticeMigrationSyms: Set<String> = try {
+            ArbMarket.noticeMigrationSyms(client, nowSec)
+        } catch (e: Exception) {
+            emptySet()
+        }
+
         val cands = ArrayList<Cand>()
         for (sym in symSet) {
             val symU = ArbFilters.normalizeSym(sym)
@@ -306,6 +336,21 @@ class ArbMonitorService : Service() {
                 val row = mkts[ex]?.get(sym) ?: continue
                 if (row.ask <= 0 && row.bid <= 0) continue
                 val isGlobal = meta.region == "GLOBAL"
+                var depOk = row.depOk
+                var wdOk = row.wdOk
+                var chains = row.chains
+                var contracts = row.contracts
+                if (ex == "lbank") {
+                    val la = lbAssets[symU]
+                    if (la != null && la.chains.isNotEmpty()) {
+                        chains = la.chains.keys
+                        contracts = la.chains.values.mapNotNull { it.ct }.toSet()
+                        depOk = if (la.chains.values.any { it.dep }) 1 else 0
+                        wdOk = if (la.chains.values.any { it.wd }) 1 else 0
+                    }
+                }
+                val rawMid = if (row.ask > 0 && row.bid > 0) (row.ask + row.bid) / 2.0 else (if (row.ask > 0) row.ask else row.bid)
+                val midKrw = if (rawMid > 0) (if (isGlobal) rawMid * conv else rawMid) else 0.0
                 entries.add(
                     Ent(
                         ex = ex,
@@ -313,14 +358,20 @@ class ArbMonitorService : Service() {
                         buyKrw = if (isGlobal) row.ask * conv else row.ask,
                         sellKrw = if (isGlobal) row.bid * conv else row.bid,
                         vol = row.vol,
-                        depOk = row.depOk,
-                        wdOk = row.wdOk,
+                        depOk = depOk,
+                        wdOk = wdOk,
                         wdFeeCoin = row.wdFeeCoin,
-                        feePct = meta.feePct
+                        feePct = meta.feePct,
+                        midKrw = midKrw,
+                        chains = chains,
+                        contracts = contracts
                     )
                 )
             }
             if (entries.size < 2) continue
+            val medPrice = ArbFilters.median(entries.map { it.midKrw }.filter { it > 0 })
+            val chainSplit = ArbFilters.isChainSplit(entries.filter { it.ex != "lbank" }.map { it.chains })
+            val noticeMig = noticeMigrationSyms.contains(symU)
             for (b in entries) {
                 for (s in entries) {
                     if (b.ex == s.ex) continue
@@ -339,6 +390,20 @@ class ArbMonitorService : Service() {
                     } else if (!b.isGlobal) {
                         val krMeta = ArbMarket.EXCHANGES[b.ex]
                         if (krMeta != null && krMeta.peers.isNotEmpty() && !krMeta.peers.contains(s.ex)) continue
+                    }
+                    // v1.3: 동명이인 컨트랙트 충돌 / 체인 갈림 / 공지 마이그레이션 / 3배 가격 괴리 차단
+                    val contractConflict = b.contracts.isNotEmpty() && s.contracts.isNotEmpty() && b.contracts.intersect(s.contracts).isEmpty()
+                    if (contractConflict) continue
+                    if (chainSplit) {
+                        if (b.chains.isEmpty() || s.chains.isEmpty() || b.chains.intersect(s.chains).isEmpty()) continue
+                    } else if (b.chains.isNotEmpty() && s.chains.isNotEmpty() && b.chains.intersect(s.chains).isEmpty()) {
+                        continue
+                    }
+                    val sameToken = ArbFilters.isIdentityConfirmedSame(b.contracts, s.contracts, b.chains, s.chains)
+                    if (noticeMig && !sameToken) continue
+                    if (ArbFilters.priceDiverged(b.midKrw, s.midKrw, medPrice)) {
+                        val sameContract = b.contracts.isNotEmpty() && s.contracts.isNotEmpty() && b.contracts.intersect(s.contracts).isNotEmpty()
+                        if (!sameContract) continue
                     }
                     if (b.wdOk == 0 || s.depOk == 0) continue
                     val grossPct = ((s.sellKrw - b.buyKrw) / b.buyKrw) * 100.0

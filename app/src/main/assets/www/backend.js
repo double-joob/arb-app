@@ -13,37 +13,37 @@
   const EXCHANGES = {
     upbit: {
       name: "업비트", region: "KR", currency: "KRW", fee_pct: 0.05,
-      travel_rule: "VerifyVASP",
+      travel_rule: "VerifyVASP", dw_check: "api",
       peers: ["bithumb", "korbit", "coinone", "gopax", "binance", "okx", "bitget", "gateio", "lbank"],
     },
     bithumb: {
       name: "빗썸", region: "KR", currency: "KRW", fee_pct: 0.04,
-      travel_rule: "CODE",
+      travel_rule: "CODE", dw_check: "api",
       peers: ["upbit", "korbit", "coinone", "gopax", "binance", "okx", "bitget", "gateio", "lbank"],
     },
     korbit: {
       name: "코빗", region: "KR", currency: "KRW", fee_pct: 0.07,
-      travel_rule: "CODE",
+      travel_rule: "CODE", dw_check: "api",
       peers: ["upbit", "bithumb", "coinone", "gopax", "binance", "okx", "bitget", "gateio", "lbank"],
     },
     coinone: {
       name: "코인원", region: "KR", currency: "KRW", fee_pct: 0.20,
-      travel_rule: "CODE",
+      travel_rule: "CODE", dw_check: "api",
       peers: ["upbit", "bithumb", "korbit", "gopax", "binance", "okx", "bitget", "gateio", "lbank"],
     },
     gopax: {
       name: "고팍스", region: "KR", currency: "KRW", fee_pct: 0.20,
-      travel_rule: "VerifyVASP",
+      travel_rule: "VerifyVASP", dw_check: "notice",
       peers: ["upbit", "bithumb", "korbit", "coinone", "binance", "okx", "bitget", "gateio"],
       verified_dw: false,
     },
-    binance: { name: "바이낸스", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "트래블룰 연동", verified_dw: false },
-    okx: { name: "OKX", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "CODE / 계정주확인", verified_dw: false },
-    bitget: { name: "비트겟", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "CODE / 계정주확인", verified_dw: true },
-    gateio: { name: "게이트", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "CODE / 계정주확인", verified_dw: true },
-    lbank: { name: "엘뱅크", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "CODE(빗썸·코빗) / 업비트 100만 미만", verified_dw: false },
-    bingx: { name: "빙엑스", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "비연동 해외", verified_dw: false, extra: true },
-    xt: { name: "XT", region: "GLOBAL", currency: "USDT", fee_pct: 0.20, travel_rule: "비연동 해외", verified_dw: true, extra: true },
+    binance: { name: "바이낸스", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "트래블룰 연동", verified_dw: false, dw_check: "notice" },
+    okx: { name: "OKX", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "CODE / 계정주확인", verified_dw: false, dw_check: "notice" },
+    bitget: { name: "비트겟", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "CODE / 계정주확인", verified_dw: true, dw_check: "api" },
+    gateio: { name: "게이트", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "CODE / 계정주확인", verified_dw: true, dw_check: "api" },
+    lbank: { name: "엘뱅크", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "CODE(빗썸·코빗) / 업비트 100만 미만", verified_dw: false, dw_check: "asset" },
+    bingx: { name: "빙엑스", region: "GLOBAL", currency: "USDT", fee_pct: 0.10, travel_rule: "비연동 해외", verified_dw: false, dw_check: "none", extra: true },
+    xt: { name: "XT", region: "GLOBAL", currency: "USDT", fee_pct: 0.20, travel_rule: "비연동 해외", verified_dw: true, dw_check: "api", extra: true },
   };
 
   const NETWORK_HINTS = {
@@ -670,6 +670,11 @@
       for (const [sym, val] of Object.entries(scanned)) { books[sym] = val; at[sym] = doneAt; any = true; }
       if (any) writeJsonLS(GOPAX_BOOK_KEY, { ts: doneAt, data: { books, at } });
     }
+    // 공지 기반 입출금 중단·재개 상태(실시간 지갑 API가 아니라 보조 필터, 7분 캐시)
+    const dw = await fetchGopaxDwFromNotices();
+    const dwStates = dw.states || {};
+    const dwBase = dw.base || [1, 1];
+
     const out = {};
     const now3 = Date.now() / 1000;
     for (const sym of krw_syms) {
@@ -680,7 +685,11 @@
       const bid = toNum(bk[1]);
       if (ask <= 0 && bid <= 0) continue;
       const vol = toNum(vol_map[sym] || 0);
-      const row = [ask, bid, vol, 1, 1];
+      const st = dwStates[sym] || dwBase;
+      let depOk = parseInt(st[0], 10), wdOk = parseInt(st[1], 10);
+      if (!Number.isFinite(depOk)) depOk = 1;
+      if (!Number.isFinite(wdOk)) wdOk = 1;
+      const row = [ask, bid, vol, depOk, wdOk];
       if (fee_map[sym] !== undefined) row.push(fee_map[sym]);
       out[sym] = row;
     }
@@ -689,7 +698,15 @@
 
   async function getOkx() {
     const j = await httpJson("https://www.okx.com/api/v5/market/tickers?instType=SPOT", 5000, true);
-    const out = { USDT: [1.0, 1.0, 99999.0, 1, 1] };
+    // 공지 기반 입출금 중단(마이그레이션 등) 보조 필터, 7분 캐시
+    const dw = await fetchOkxDwFromNotices();
+    const dwStates = dw.states || {};
+    const dwBase = dw.base || [1, 1];
+    const ust = dwStates.USDT || dwBase;
+    let ustD = parseInt(ust[0], 10), ustW = parseInt(ust[1], 10);
+    if (!Number.isFinite(ustD)) ustD = 1;
+    if (!Number.isFinite(ustW)) ustW = 1;
+    const out = { USDT: [1.0, 1.0, 99999.0, ustD, ustW] };
     for (const x of (j && j.data) || []) {
       const inst = x.instId || "";
       if (!inst.endsWith("-USDT")) continue;
@@ -698,7 +715,13 @@
       const ask = toNum(firstTruthy(x.askPx, p, 0));
       const bid = toNum(firstTruthy(x.bidPx, p, 0));
       const v = toNum(x.volCcy24h);
-      if (ask > 0 && bid > 0) out[sym] = [ask, bid, round2(v / 1e5), 1, 1];
+      if (ask > 0 && bid > 0) {
+        const st = dwStates[sym] || dwBase;
+        let d = parseInt(st[0], 10), w = parseInt(st[1], 10);
+        if (!Number.isFinite(d)) d = 1;
+        if (!Number.isFinite(w)) w = 1;
+        out[sym] = [ask, bid, round2(v / 1e5), d, w];
+      }
     }
     return out;
   }
@@ -916,7 +939,15 @@
         if (s.endsWith("USDT")) volMap[s] = toNum(x.quoteVolume);
       }
     }
-    const out = { USDT: [1.0, 1.0, 99999.0, 1, 1] };
+    // 공지 기반 입출금 중단(지갑 점검·네트워크 업그레이드 진행 중인 건만) 보조 필터, 7분 캐시
+    const dw = await fetchBinanceDwFromNotices();
+    const dwStates = dw.states || {};
+    const dwBase = dw.base || [1, 1];
+    const ust = dwStates.USDT || dwBase;
+    let ustD = parseInt(ust[0], 10), ustW = parseInt(ust[1], 10);
+    if (!Number.isFinite(ustD)) ustD = 1;
+    if (!Number.isFinite(ustW)) ustW = 1;
+    const out = { USDT: [1.0, 1.0, 99999.0, ustD, ustW] };
     for (const x of br.value || []) {
       const s = x.symbol || "";
       if (!s.endsWith("USDT")) continue;
@@ -924,7 +955,13 @@
       const ask = toNum(x.askPrice);
       const bid = toNum(x.bidPrice);
       const v = volMap[s] !== undefined ? volMap[s] : 0;
-      if (ask > 0 && bid > 0) out[sym] = [ask, bid, round2(v / 1e5), 1, 1];
+      if (ask > 0 && bid > 0) {
+        const st = dwStates[sym] || dwBase;
+        let d = parseInt(st[0], 10), w = parseInt(st[1], 10);
+        if (!Number.isFinite(d)) d = 1;
+        if (!Number.isFinite(w)) w = 1;
+        out[sym] = [ask, bid, round2(v / 1e5), d, w];
+      }
     }
     return out;
   }
@@ -932,6 +969,786 @@
   async function getFx() {
     const j = await httpJson("https://open.er-api.com/v6/latest/USD", 4000, true);
     return toNum(j && j.rates && j.rates.KRW);
+  }
+
+  // ============================================================================
+  // 공지 기반 입출금 중단·재개 보조 필터 (고팍스 · 바이낸스 · OKX) — app.py 포팅
+  // ----------------------------------------------------------------------------
+  // 고팍스·바이낸스·OKX 공개 시세 API에는 실시간 입출금(dep_ok/wd_ok) 상태가 없다.
+  // 공식 공지의 중단/재개 내용을 시간순으로 재생해 코인별 dep_ok·wd_ok에 반영한다.
+  // 결과는 localStorage 에 7분간 캐시한다.
+  // ============================================================================
+  const NOTICE_CACHE_TTL = 420; // 7분
+  const NOTICE_CACHE_PREFIX = "arb_dw_notice_v1_";
+  const NOTICE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
+  const noticeMem = {}; // key -> parsed object (ok/ts 포함)
+
+  function noticeCacheRead(key) {
+    const mem = noticeMem[key];
+    if (mem && mem.data && mem.ts) return { data: mem.data, ts: mem.ts };
+    const j = readJsonLS(NOTICE_CACHE_PREFIX + key);
+    if (j && j.data && typeof j.data === "object" && j.ts) {
+      noticeMem[key] = { ts: Number(j.ts) || 0, data: j.data };
+      return { data: j.data, ts: Number(j.ts) || 0 };
+    }
+    return { data: null, ts: 0 };
+  }
+  function noticeCacheWrite(key, data, tsSec) {
+    noticeMem[key] = { ts: tsSec, data: data };
+    writeJsonLS(NOTICE_CACHE_PREFIX + key, { ts: tsSec, data: data });
+  }
+
+  function decodeEntities(t) {
+    return String(t || "")
+      .replace(/&(nbsp|amp|lt|gt|quot|#39|apos);/g, (m, e) => ({ nbsp: " ", amp: "&", lt: "<", gt: ">", quot: "\"", "#39": "'", apos: "'" }[e]))
+      .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch (e) { return ""; } })
+      .replace(/&#(\d+);/g, (m, d) => { try { return String.fromCodePoint(parseInt(d, 10)); } catch (e) { return ""; } });
+  }
+
+  function noticeHtmlToText(h) {
+    h = String(h || "");
+    h = h.replace(/<(br|\/p|\/div|\/li|\/tr|\/h[1-6])[^>]*>/gi, "\n");
+    let t = h.replace(/<[^>]+>/g, "");
+    t = decodeEntities(t);
+    t = t.replace(/\u00a0/g, " ");
+    t = t.replace(/[ \t]+/g, " ");
+    t = t.replace(/\n\s*\n+/g, "\n");
+    return t.trim();
+  }
+
+  function stdTsUtc(y, mo, d, hh, mm) {
+    const Y = parseInt(y, 10), M = parseInt(mo, 10), D = parseInt(d, 10);
+    const H = hh === undefined || hh === null ? 0 : parseInt(hh, 10);
+    const Mi = mm === undefined || mm === null ? 0 : parseInt(mm, 10);
+    if (!(Y && M && D)) return null;
+    const ts = Date.UTC(Y, M - 1, D, H, Mi, 0) / 1000;
+    return Number.isFinite(ts) ? ts : null;
+  }
+
+  // ---------- 고팍스 (https://api.gopax.co.kr/notices) ----------
+  const GOPAX_DW_NOTICE_PAGES = 4;
+  const GOPAX_NOTICES_URL = "https://api.gopax.co.kr/notices?limit=20&page=";
+  const GP_TITLE_TAG_RE = /^\s*\[[^\]]{1,12}\]\s*/;
+  const GP_PAREN_RE = /\(([A-Z][A-Z0-9\-]{0,11})\)/g;
+  const GP_STOP_SYMS = new Set([
+    "KRW", "KST", "UTC", "API", "FAQ", "ERC", "ERC20", "ERC-20", "TRC20", "TRC-20",
+    "BEP20", "BEP-20", "KIP20", "SEP20", "NFT", "ETF", "APP", "PC", "IOS", "GAS", "TVL"
+  ]);
+  const GP_BARE_LIST_RE = /^[A-Z0-9]{1,10}(?:\s*[,·/]\s*[A-Z0-9]{1,10}){1,}$/;
+  const GP_HALT_LABEL_RE = /(입출금\s*중단|입금\s*중단|출금\s*중단|중단\s*대상|대상\s*가상자산|거래유의\s*지정\s*종목|거래유의\s*지정\s*자산|거래지원\s*종료\s*자산|거래\s*종료\s*자산|중단\s*자산|중단\s*가상자산|유의촉구\s*가상자산)\s*[:：]?\s*(.*)$/;
+  const GP_RESUME_LABEL_RE = /(입출금\s*재개\s*대상|입금\s*재개\s*대상|출금\s*재개\s*대상|재개\s*대상\s*가상자산|서비스\s*재개\s*대상\s*가상자산|재개\s*대상)\s*[:：]?\s*(.*)$/;
+
+  // 고팍스 공지 2649 <일부 가상자산 입출금 서비스 재개 안내>(2026-12-28)의 재개 대상 표(이미지)를
+  // 직접 확인해 옮겨 적은 정적 매핑. 여기 없는 자산은 기존 중단 상태(0,0)를 유지한다.
+  const GOPAX_NOTICE_STATIC = {
+    2649: {
+      both: ("ETH REQ SNT ZRX ELF GLM KNC GNO BAT CRO HOT ENJ OGN HUNT CTC LINK UNI EL AAVE SUSHI " +
+        "CRV YFI COMP UMA 1INCH BNT BOBA MANA CRTS USDC SAND ORBS METIS MVL QNT MOC TOKAMAK " +
+        "F RAVE ORDER SPACE RIVER IN BSB GWEI POL XRUN APEPE MTHT BTC XRP DOGE IOST HP XPLA XEC").split(" "),
+      wd: "CVC AIN TAVA EDUM FANC LOCUS DODO EGGT TRIX SKY CRETA LFIT CRMC SOLO".split(" "),
+      dep: ("BCH XLM VELO A QTUM SOL GMT ROA SOON DUCKY UP MEA ADA KAIA MBX AVAX TTC CLE NUMI " +
+        "APT SUI TRX USDT GRAM SEI EDU HPP WOORI ONE STOC DEGEN ELSA").split(" "),
+      none: "ADD BLACK BSV CHL EOSDAC EOX ETHF ETHW EXFI FLR HBD HIVE HORUS IQ LUNA2 OGV AWNEX PAXB GATE HBAR".split(" "),
+    },
+  };
+
+  function gpExtractSyms(text) {
+    const out = [];
+    const s = String(text || "");
+    GP_PAREN_RE.lastIndex = 0;
+    let m;
+    while ((m = GP_PAREN_RE.exec(s)) !== null) {
+      const sym = String(m[1] || "").trim().toUpperCase();
+      if (sym && !GP_STOP_SYMS.has(sym) && out.indexOf(sym) < 0) out.push(sym);
+    }
+    if (out.length) return out;
+    const t = s.trim().replace(/\.+$/, "");
+    if (GP_BARE_LIST_RE.test(t)) {
+      for (const tokRaw of t.split(/\s*[,·/]\s*/)) {
+        const tok = tokRaw.trim().toUpperCase();
+        if (tok && !GP_STOP_SYMS.has(tok) && /^[A-Z][A-Z0-9]{0,9}$/.test(tok) && out.indexOf(tok) < 0) out.push(tok);
+      }
+    }
+    return out;
+  }
+
+  function gpTitleScope(t) {
+    if (String(t || "").indexOf("입출금") >= 0) return "both";
+    const d = String(t || "").indexOf("입금") >= 0;
+    const w = String(t || "").indexOf("출금") >= 0;
+    if (d && w) return "both";
+    if (d) return "dep";
+    if (w) return "wd";
+    return null;
+  }
+
+  function gpClassifyNotice(n) {
+    const raw = String((n && n.title) || "").trim();
+    const t = raw.replace(GP_TITLE_TAG_RE, "").trim();
+    const nid = n && n.id;
+    const date = String((n && n.createdAt) || "").slice(0, 16);
+    if (/\((완료|취소|연기)\)\s*$/.test(t)) return null;
+    if (t.indexOf("정리매매") >= 0) return null;
+    for (const k of ["원화", "KRW", "실명계좌", "전북은행", "VAN사", "AWS 회선"]) if (t.indexOf(k) >= 0) return null;
+    const body = noticeHtmlToText((n && n.content) || "");
+    const lines = body.split("\n").map((x) => x.trim()).filter((x) => x.length > 0);
+
+    // 1) 재개 안내
+    if (t.indexOf("재개") >= 0 && gpTitleScope(t)) {
+      const scope = gpTitleScope(t);
+      const partial = t.indexOf("일부") >= 0;
+      const pairs = [];
+      for (const ln of lines) {
+        const m = GP_RESUME_LABEL_RE.exec(ln);
+        if (m) for (const s of gpExtractSyms(m[2])) pairs.push([s, scope]);
+      }
+      for (const s of gpExtractSyms(t)) pairs.push([s, scope]);
+      return { id: nid, date: date, title: raw, kind: "resume", scope: scope, partial: partial, pairs: pairs };
+    }
+    // 2) 거래유의 종목 지정
+    if (t.indexOf("거래유의 종목 지정") >= 0) {
+      const pairs = [];
+      for (const ln of lines) {
+        const m = GP_HALT_LABEL_RE.exec(ln);
+        if (m) for (const s of gpExtractSyms(m[2])) pairs.push([s, "dep"]);
+      }
+      for (const s of gpExtractSyms(t)) pairs.push([s, "dep"]);
+      return { id: nid, date: date, title: raw, kind: "halt", scope: "dep", pairs: pairs };
+    }
+    // 3) 거래유의 종목 해제
+    if (t.indexOf("거래유의") >= 0 && t.indexOf("해제") >= 0) {
+      const pairs = gpExtractSyms(t).map((s) => [s, "dep"]);
+      return { id: nid, date: date, title: raw, kind: "resume", scope: "dep", pairs: pairs };
+    }
+    // 4) 중단 안내
+    if (t.indexOf("중단") >= 0 && gpTitleScope(t)) {
+      const scope = gpTitleScope(t);
+      const globalHalt = ["전체", "일부 서비스", "이용자 자산 보호"].some((k) => t.indexOf(k) >= 0);
+      const pairs = [];
+      for (const ln of lines) {
+        const m = GP_HALT_LABEL_RE.exec(ln);
+        if (m) {
+          const lbl = m[1], rest = m[2];
+          const ls = gpTitleScope(lbl) || scope;
+          for (const s of gpExtractSyms(rest)) pairs.push([s, ls]);
+        }
+      }
+      for (const s of gpExtractSyms(t)) pairs.push([s, scope]);
+      return { id: nid, date: date, title: raw, kind: "halt", scope: scope, global: globalHalt, pairs: pairs };
+    }
+    // 5) 거래지원 종료
+    if ((t.indexOf("거래지원 종료") >= 0 || t.indexOf("지원 종료") >= 0 || t.indexOf("거래 종료") >= 0) && t.indexOf("종료 안내") >= 0) {
+      const scope = gpTitleScope(t) || "dep";
+      const pairs = [];
+      for (const ln of lines) {
+        const m = GP_HALT_LABEL_RE.exec(ln);
+        if (m) for (const s of gpExtractSyms(m[2])) pairs.push([s, scope]);
+      }
+      for (const s of gpExtractSyms(t)) pairs.push([s, scope]);
+      return { id: nid, date: date, title: raw, kind: "halt", scope: scope, pairs: pairs };
+    }
+    return null;
+  }
+
+  function parseGopaxDwNotices(notices) {
+    let base = [1, 1];
+    let states = {};
+    let src = {};
+    const events = [];
+    const warnings = [];
+    const ordered = (notices || []).slice().sort((a, b) => {
+      const ca = String((a && a.createdAt) || ""), cb = String((b && b.createdAt) || "");
+      if (ca !== cb) return ca < cb ? -1 : 1;
+      return Number((a && a.id) || 0) - Number((b && b.id) || 0);
+    });
+    for (const n of ordered) {
+      let ev = null;
+      try { ev = gpClassifyNotice(n); } catch (e) { continue; }
+      if (!ev) continue;
+      const info = { id: ev.id, date: ev.date, title: ev.title, kind: ev.kind, scope: ev.scope };
+      if (ev.kind === "halt" && ev.global) {
+        base = [0, 0]; states = {}; src = {};
+        info.action = "global_halt";
+        events.push(info);
+        continue;
+      }
+      if (ev.kind === "resume" && ev.partial) {
+        const st = GOPAX_NOTICE_STATIC[ev.id];
+        if (st) {
+          base = [0, 0]; states = {}; src = {};
+          const stamp = { id: ev.id, title: ev.title, date: ev.date };
+          for (const s of st.both) { states[s] = [1, 1]; src[s] = Object.assign({}, stamp); }
+          for (const s of st.wd) { states[s] = [0, 1]; src[s] = Object.assign({}, stamp); }
+          for (const s of st.dep) { states[s] = [1, 0]; src[s] = Object.assign({}, stamp); }
+          for (const s of st.none) { states[s] = [0, 0]; src[s] = Object.assign({}, stamp); }
+          info.action = "partial_resume_2649";
+          info.n = Object.keys(states).length;
+          events.push(info);
+        } else {
+          warnings.push("partial resume without parseable list: notice " + ev.id);
+        }
+        continue;
+      }
+      const seenPairs = [];
+      for (const pr of (ev.pairs || [])) {
+        const s = pr[0], sc = pr[1];
+        if (!s) continue;
+        if (!seenPairs.some((x) => x[0] === s && x[1] === sc)) seenPairs.push([s, sc]);
+      }
+      const isResume = ev.kind === "resume";
+      if (!seenPairs.length) {
+        if (isResume && !ev.partial && ev.scope === "both") {
+          base = [1, 1]; states = {}; src = {};
+          info.action = "global_resume";
+          events.push(info);
+        }
+        continue;
+      }
+      for (const pr of seenPairs) {
+        const s = pr[0], sc = pr[1];
+        const cur = states[s] ? states[s].slice() : base.slice();
+        if (isResume) {
+          if (sc === "both" || sc === "dep") cur[0] = 1;
+          if (sc === "both" || sc === "wd") cur[1] = 1;
+        } else {
+          if (sc === "both" || sc === "dep") cur[0] = 0;
+          if (sc === "both" || sc === "wd") cur[1] = 0;
+        }
+        states[s] = cur;
+        src[s] = { id: ev.id, title: ev.title, date: ev.date };
+      }
+      info.action = isResume ? "resume" : "halt";
+      info.n = seenPairs.length;
+      info.syms = seenPairs.map((x) => x[0]).slice(0, 80);
+      events.push(info);
+    }
+    return {
+      base: base,
+      states: states,
+      src: src,
+      events: events.slice(-25),
+      warnings: warnings,
+      notices: { count: (notices || []).length },
+    };
+  }
+
+  let gopaxDwInflight = null;
+  async function fetchGopaxDwFromNotices() {
+    const now = Date.now() / 1000;
+    const cached = noticeCacheRead("gopax");
+    if (cached.data && cached.data.states && typeof cached.data.states === "object" && (now - cached.ts) < NOTICE_CACHE_TTL) return cached.data;
+    if (gopaxDwInflight) { try { return await gopaxDwInflight; } catch (e) {} }
+    const run = (async () => {
+      const pages = await Promise.all(
+        Array.from({ length: GOPAX_DW_NOTICE_PAGES }, (_, i) => httpSoftJson(GOPAX_NOTICES_URL + i, 6000))
+      );
+      const seen = new Set();
+      const notices = [];
+      for (const arr of pages) {
+        for (const n of (arr || [])) {
+          const nid = n && n.id;
+          if (nid === undefined || nid === null || seen.has(nid)) continue;
+          seen.add(nid);
+          notices.push(n);
+        }
+      }
+      if (!notices.length) throw new Error("empty gopax notices");
+      const parsed = parseGopaxDwNotices(notices);
+      parsed.ok = true;
+      parsed.ts = now;
+      const newest = notices.slice().sort((a, b) => {
+        const ca = String(a.createdAt || ""), cb = String(b.createdAt || "");
+        if (ca !== cb) return ca < cb ? 1 : -1;
+        return Number(b.id || 0) - Number(a.id || 0);
+      });
+      parsed.notices = { count: notices.length, newest: newest[0] ? newest[0].id : null, oldest: newest[newest.length - 1] ? newest[newest.length - 1].id : null };
+      noticeCacheWrite("gopax", parsed, now);
+      return parsed;
+    })();
+    gopaxDwInflight = run;
+    try {
+      return await run;
+    } catch (e) {
+      if (cached.data && cached.data.states && typeof cached.data.states === "object") {
+        const out = Object.assign({}, cached.data);
+        out.stale_error = errMsg(e).slice(0, 120);
+        return out;
+      }
+      return { ok: false, base: [1, 1], states: {}, src: {}, events: [], warnings: [errMsg(e).slice(0, 120)] };
+    } finally {
+      gopaxDwInflight = null;
+    }
+  }
+
+  // ---------- 바이낸스 (CMS 공지 catalogId=157 Maintenance Updates) ----------
+  const BINANCE_MAINT_PAGES = 2;
+  const BINANCE_MAINT_URL = (pageNo) => "https://www.binance.com/bapi/composite/v1/public/cms/article/list/query?type=1&pageNo=" + pageNo + "&pageSize=50&catalogId=157";
+  const BINANCE_DETAIL_URL = (code) => "https://www.binance.com/bapi/composite/v1/public/cms/article/detail/query?articleCode=" + code;
+  const BINANCE_TITLE_DATE_RE = /(\d{4})-(\d{2})-(\d{2})/;
+  const BINANCE_DT_RE = /(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})\s*\(UTC\)/;
+  const BINANCE_TAKE_RE = /about\s+(one|two|three|four|five|\d+)\s*(hour|minute)/i;
+  const BINANCE_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+
+  function binanceBodyText(node) {
+    const out = [];
+    if (typeof node === "string") {
+      try { node = JSON.parse(node); } catch (e) { return noticeHtmlToText(node); }
+    }
+    const walk = (n) => {
+      if (Array.isArray(n)) { for (const c of n) walk(c); return; }
+      if (n && typeof n === "object") {
+        if (n.node === "text") out.push(n.text || "");
+        for (const c of (n.child || [])) walk(c);
+        if (n.node === "element" && ["p", "li", "tr", "h2", "h3", "h4", "div"].indexOf(n.tag) >= 0) out.push("\n");
+      }
+    };
+    walk(node);
+    let t = out.join("");
+    t = t.replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n");
+    return t.trim();
+  }
+
+  async function binanceDetailText(code) {
+    const res = await httpReqEx("GET", BINANCE_DETAIL_URL(code), { "clienttype": "web", "lang": "en" }, "", 6000);
+    if (!res.status || res.status >= 400) throw new Error("HTTP " + res.status);
+    const j = JSON.parse(res.text) || {};
+    return binanceBodyText(((j.data || {}).body) || "");
+  }
+
+  function binanceTitleSyms(title) {
+    const out = [];
+    const re = /\(([A-Z0-9]{2,10})\)/g;
+    let m;
+    while ((m = re.exec(title || "")) !== null) {
+      const s = String(m[1]).toUpperCase();
+      if (!GP_STOP_SYMS.has(s) && out.indexOf(s) < 0) out.push(s);
+    }
+    return out;
+  }
+
+  async function parseBinanceDw(articles, nowArg) {
+    const now = nowArg === undefined || nowArg === null ? Date.now() / 1000 : nowArg;
+    const today = Math.floor(now / 86400);
+    const states = {}, src = {}, events = [], checked = [];
+    for (const a of (articles || [])) {
+      const title = String((a && a.title) || "").trim();
+      const tl = title.toLowerCase();
+      const code = a && a.code;
+      const relMs = a && a.releaseDate;
+      if (!title || !code || typeof relMs !== "number") continue;
+      if (["completes", "completed", "cease", "ceasing", "discontinue", "delist", "selected networks"].some((k) => tl.indexOf(k) >= 0)) continue;
+      let kind;
+      if (tl.indexOf("wallet maintenance") >= 0) {
+        if (tl.indexOf("usdc withdrawals") >= 0) continue;
+        kind = "maintenance";
+      } else if (["network upgrade", "hard fork", "contract swap", "token swap", "network migration", "mainnet swap", "chain upgrade"].some((k) => tl.indexOf(k) >= 0)) {
+        kind = "upgrade";
+      } else continue;
+      const dm = BINANCE_TITLE_DATE_RE.exec(title);
+      if (!dm) continue;
+      const ed = Math.floor(Date.UTC(parseInt(dm[1], 10), parseInt(dm[2], 10) - 1, parseInt(dm[3], 10)) / 86400000);
+      if (!(today - 1 <= ed && ed <= today + 2)) continue;
+      const syms = binanceTitleSyms(title);
+      if (!syms.length) continue;
+      checked.push({ id: a.id, title: title });
+      let body;
+      try { body = await binanceDetailText(code); } catch (e) { continue; }
+      const tm = BINANCE_DT_RE.exec(body);
+      let start = tm ? stdTsUtc(tm[1], tm[2], tm[3], tm[4], tm[5]) : null;
+      if (start === null) start = stdTsUtc(dm[1], dm[2], dm[3], 0, 0);
+      if (start === null) continue;
+      let dur = kind === "maintenance" ? 3600 : 6 * 3600;
+      const mk = BINANCE_TAKE_RE.exec(body);
+      if (mk) {
+        const nRaw = mk[1].toLowerCase(), unit = mk[2].toLowerCase();
+        const nVal = BINANCE_NUM[nRaw] || (/^\d+$/.test(nRaw) ? parseInt(nRaw, 10) : null);
+        if (nVal) dur = nVal * (unit === "hour" ? 3600 : 60);
+      }
+      const end = start + Math.max(dur, 1800) + 3600;
+      if (!(start <= now && now <= end)) continue;
+      for (const sym of syms) {
+        states[sym] = [0, 0];
+        src[sym] = { id: a.id, title: title, start: start, end: end, kind: kind };
+      }
+      events.push({ id: a.id, title: title, kind: kind, syms: syms, start: start, end: end });
+    }
+    return { base: [1, 1], states: states, src: src, events: events, checked: checked };
+  }
+
+  let binanceDwInflight = null;
+  async function fetchBinanceDwFromNotices() {
+    const now = Date.now() / 1000;
+    const cached = noticeCacheRead("binance");
+    if (cached.data && cached.data.states && typeof cached.data.states === "object" && (now - cached.ts) < NOTICE_CACHE_TTL) return cached.data;
+    if (binanceDwInflight) { try { return await binanceDwInflight; } catch (e) {} }
+    const page = async (i) => {
+      const res = await httpReqEx("GET", BINANCE_MAINT_URL(i), { "clienttype": "web", "lang": "en" }, "", 6000);
+      if (!res.status || res.status >= 400) throw new Error("HTTP " + res.status);
+      const j = JSON.parse(res.text) || {};
+      const cats = ((j.data || {}).catalogs) || [];
+      return (cats && cats[0] && cats[0].articles) || [];
+    };
+    const run = (async () => {
+      const arrs = await Promise.all(Array.from({ length: BINANCE_MAINT_PAGES }, (_, i) => page(i + 1).catch(() => [])));
+      const articles = [];
+      for (const arr of arrs) for (const a of arr) articles.push(a);
+      if (!articles.length) throw new Error("empty binance maintenance articles");
+      const parsed = await parseBinanceDw(articles, now);
+      parsed.ok = true;
+      parsed.ts = now;
+      parsed.notices = { count: articles.length, newest: articles[0] ? articles[0].id : null };
+      noticeCacheWrite("binance", parsed, now);
+      return parsed;
+    })();
+    binanceDwInflight = run;
+    try {
+      return await run;
+    } catch (e) {
+      if (cached.data && cached.data.states && typeof cached.data.states === "object") {
+        const out = Object.assign({}, cached.data);
+        out.stale_error = errMsg(e).slice(0, 120);
+        return out;
+      }
+      return { ok: false, base: [1, 1], states: {}, src: {}, events: [], warnings: [errMsg(e).slice(0, 120)] };
+    } finally {
+      binanceDwInflight = null;
+    }
+  }
+
+  // ---------- OKX (https://www.okx.com/api/v5/support/announcements) ----------
+  const OKX_ANN_PAGES = 3;
+  const OKX_ANN_URL = (pageNo) => "https://www.okx.com/api/v5/support/announcements?page=" + pageNo;
+  const OKX_MIGRATION_ACTIVE_DAYS = 21;
+  const OKX_MIG_RE = /OKX to support (.+?)(?:\s+crypto|\s+token)?\s+migration/i;
+  const OKX_MIG_DONE_RE = /OKX (?:has )?completed (.+?)(?:\s+crypto|\s+token)?\s+migration/i;
+  const OKX_SUSP_RE = /suspended at (\d{1,2}):(\d{2})\s*UTC,?\s*on\s+([A-Za-z]+ \d{1,2}, \d{4})/i;
+  const OKX_SUSP_RE2 = /on\s+([A-Za-z]+ \d{1,2}, \d{4}),?\s*(?:at\s+)?(\d{1,2}):(\d{2})\s*UTC/i;
+  const MONTH_NAMES = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
+
+  function parseMonthDayYear(s) {
+    const m = String(s || "").trim().match(/^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})$/);
+    if (!m) return null;
+    const mo = MONTH_NAMES[m[1].toLowerCase()];
+    if (!mo) return null;
+    return [parseInt(m[3], 10), mo, parseInt(m[2], 10)];
+  }
+
+  function okxTickersFromSubject(subject) {
+    const out = [];
+    for (const part of String(subject || "").split(/\s+(?:to|and)\s+|\s*,\s*/)) {
+      const tok = part.trim().toUpperCase();
+      if (/^[A-Z0-9]{2,10}$/.test(tok) && out.indexOf(tok) < 0 && !GP_STOP_SYMS.has(tok)) out.push(tok);
+    }
+    return out;
+  }
+
+  async function okxPageText(url) {
+    if (!url) return "";
+    try {
+      const r = await httpText(url, 6000);
+      if (!r.status || r.status >= 400) return "";
+      let t = String(r.text || "");
+      t = t.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ");
+      t = t.replace(/<[^>]+>/g, " ");
+      t = t.replace(/&nbsp;/g, " ");
+      t = t.replace(/\s+/g, " ");
+      return t;
+    } catch (e) {
+      return "";
+    }
+  }
+
+  async function parseOkxDw(announcements, nowArg) {
+    const now = nowArg === undefined || nowArg === null ? Date.now() / 1000 : nowArg;
+    const items = [];
+    for (const a of (announcements || [])) {
+      const pt = parseFloat(a && a.pTime) / 1000.0;
+      if (!(pt > 0) || !Number.isFinite(pt)) continue;
+      items.push({ title: (a && a.title) || "", url: (a && a.url) || "", ts: pt, type: (a && a.annType) || "" });
+    }
+    const done = new Set();
+    for (const it of items) {
+      const m = OKX_MIG_DONE_RE.exec(it.title);
+      if (m) for (const tok of okxTickersFromSubject(m[1])) done.add(tok);
+    }
+    const states = {}, src = {}, events = [], checked = [];
+    for (const it of items.slice().sort((a, b) => a.ts - b.ts)) {
+      const m = OKX_MIG_RE.exec(it.title);
+      if (!m) continue;
+      const syms = okxTickersFromSubject(m[1]);
+      if (!syms.length || syms.some((s) => done.has(s))) continue;
+      const age = now - it.ts;
+      if (age > OKX_MIGRATION_ACTIVE_DAYS * 86400) continue;
+      checked.push({ title: it.title, ts: it.ts });
+      const text = it.url ? await okxPageText(it.url) : "";
+      let start = null;
+      if (text) {
+        let sm = OKX_SUSP_RE.exec(text);
+        if (sm) {
+          const d = parseMonthDayYear(sm[3]);
+          if (d) start = stdTsUtc(d[0], d[1], d[2], sm[1], sm[2]);
+        }
+        if (start === null) {
+          const sm2 = OKX_SUSP_RE2.exec(text);
+          if (sm2) {
+            const d = parseMonthDayYear(sm2[1]);
+            if (d) start = stdTsUtc(d[0], d[1], d[2], sm2[2], sm2[3]);
+          }
+        }
+      }
+      if (start === null) start = it.ts;
+      const end = start + OKX_MIGRATION_ACTIVE_DAYS * 86400;
+      if (!(start <= now && now <= end)) continue;
+      for (const sym of syms) {
+        states[sym] = [0, 0];
+        src[sym] = { title: it.title, start: start, end: end };
+      }
+      events.push({ title: it.title, syms: syms, start: start, end: end, url: it.url });
+    }
+    return { base: [1, 1], states: states, src: src, events: events, checked: checked };
+  }
+
+  let okxDwInflight = null;
+  async function fetchOkxDwFromNotices() {
+    const now = Date.now() / 1000;
+    const cached = noticeCacheRead("okx");
+    if (cached.data && cached.data.states && typeof cached.data.states === "object" && (now - cached.ts) < NOTICE_CACHE_TTL) return cached.data;
+    if (okxDwInflight) { try { return await okxDwInflight; } catch (e) {} }
+    const page = async (i) => {
+      const j = await httpJson(OKX_ANN_URL(i), 6000, true);
+      const d = (j && j.data) || [];
+      return (d[0] && d[0].details) || [];
+    };
+    const run = (async () => {
+      const arrs = await Promise.all(Array.from({ length: OKX_ANN_PAGES }, (_, i) => page(i + 1).catch(() => [])));
+      const items = [];
+      for (const arr of arrs) for (const a of arr) items.push(a);
+      if (!items.length) throw new Error("empty okx announcements");
+      const parsed = await parseOkxDw(items, now);
+      parsed.ok = true;
+      parsed.ts = now;
+      const newest = items.slice().sort((a, b) => Number(b.pTime || 0) - Number(a.pTime || 0))[0];
+      parsed.notices = { count: items.length, newest: newest ? newest.title : null };
+      noticeCacheWrite("okx", parsed, now);
+      return parsed;
+    })();
+    okxDwInflight = run;
+    try {
+      return await run;
+    } catch (e) {
+      if (cached.data && cached.data.states && typeof cached.data.states === "object") {
+        const out = Object.assign({}, cached.data);
+        out.stale_error = errMsg(e).slice(0, 120);
+        return out;
+      }
+      return { ok: false, base: [1, 1], states: {}, src: {}, events: [], warnings: [errMsg(e).slice(0, 120)] };
+    } finally {
+      okxDwInflight = null;
+    }
+  }
+
+  const NOTICE_MIGRATION_RE = /스왑|네트워크\s*(?:변경|전환)|마이그레이션|리브랜딩|토큰\s*전환|컨트랙트\s*(?:변경|이전)|체인\s*변경|network\s+(?:upgrade|migration|transition)|contract\s+swap|token\s+swap|migration/i;
+
+  async function collectNoticeMigrationSyms() {
+    const syms = new Set();
+    try {
+      const odw = await fetchOkxDwFromNotices();
+      for (const s of Object.keys(odw.states || {})) {
+        const st = odw.states[s];
+        try { if (parseInt(st[0], 10) === 0 || parseInt(st[1], 10) === 0) syms.add(String(s).toUpperCase()); } catch (e) {}
+      }
+    } catch (e) {}
+    try {
+      const bdw = await fetchBinanceDwFromNotices();
+      const bsrc = bdw.src || {};
+      for (const s of Object.keys(bdw.states || {})) {
+        if ((bsrc[s] || {}).kind === "upgrade") syms.add(String(s).toUpperCase());
+      }
+    } catch (e) {}
+    try {
+      const gdw = await fetchGopaxDwFromNotices();
+      const gstates = gdw.states || {};
+      const gbase = gdw.base || [1, 1];
+      for (const ev of (gdw.events || [])) {
+        if (ev.kind !== "halt") continue;
+        if (!NOTICE_MIGRATION_RE.test(ev.title || "")) continue;
+        for (const s of (ev.syms || [])) {
+          const st = gstates[s] || gbase;
+          try { if (parseInt(st[0], 10) === 0 || parseInt(st[1], 10) === 0) syms.add(String(s).toUpperCase()); } catch (e) {}
+        }
+      }
+    } catch (e) {}
+    return syms;
+  }
+
+  // ============================================================================
+  // 엘뱅크 assetConfigs.do 건별 체인·컨트랙트·입출금 검증 (6시간 캐시) — app.py 포팅
+  // ============================================================================
+  const LBANK_ASSET_TTL = 6 * 3600;
+  const LBANK_ASSET_KEY = "arb_lbank_asset_v1";
+  const LBANK_ASSET_URL = "https://api.lbkex.com/v2/assetConfigs.do";
+  const LBANK_ASSET_BATCH = 24;
+  const LBANK_ASSET_BUDGET = 2.8;
+  const LBANK_ASSET_WORKERS = 8;
+  const LBANK_ASSET_ROUTE_MAX = 8;
+  const lbankAssetMem = { loaded: false, entries: {} };
+  const LBANK_CHAIN_ALIASES = {
+    KATAN: "KAT", MERLINCHAIN: "MERL", NERVOS: "CKB", ASSETHUBPOLKADOT: "DOT", CONFLUX: "CFX",
+    IOTEX: "IOTX", ELROND: "EGLD", RELAY: "ENJ", HYPERLIQUID: "HYPE", INITIA: "INIT",
+    CRONOS: "CRO", FLARE: "FLR", ZILLIQA: "ZIL", ZILLIQA2: "ZIL", FANTOM: "FTM",
+    CHILIZ: "CHZ", ETHERLINK: "XTZEVM",
+  };
+
+  function lbankNormChain(raw) {
+    const s = String(raw === null || raw === undefined ? "" : raw).replace(/\([^)]*\)/g, " ").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    if (Object.prototype.hasOwnProperty.call(LBANK_CHAIN_ALIASES, s)) return LBANK_CHAIN_ALIASES[s];
+    return goNormChain(raw);
+  }
+
+  function parseLbankAssetChains(payload) {
+    const out = {};
+    for (const item of ((payload && payload.data) || [])) {
+      if (!item || typeof item !== "object") continue;
+      const nc = lbankNormChain(item.chainName);
+      if (!nc) continue;
+      const ct = cleanContract(item.contractInfo);
+      const dep = Boolean(item.canDeposit);
+      const wd = Boolean(item.canDraw);
+      const prev = out[nc];
+      if (prev) {
+        prev.dep = Boolean(prev.dep || dep);
+        prev.wd = Boolean(prev.wd || wd);
+        if (!prev.ct && ct) prev.ct = ct;
+      } else {
+        out[nc] = { dep: dep, wd: wd, ct: ct };
+      }
+    }
+    return out;
+  }
+
+  function lbankAssetEntries() {
+    if (lbankAssetMem.loaded) return lbankAssetMem.entries;
+    let entries = {};
+    const j = readJsonLS(LBANK_ASSET_KEY);
+    if (j && j.entries && typeof j.entries === "object") entries = j.entries;
+    lbankAssetMem.entries = entries;
+    lbankAssetMem.loaded = true;
+    return entries;
+  }
+
+  function lbankAssetSave(entries) {
+    const now = Date.now() / 1000;
+    const pruned = {};
+    for (const k of Object.keys(entries || {})) {
+      const v = entries[k];
+      if (!v || typeof v !== "object") continue;
+      if (now - Number(v.ts || 0) > 7 * 24 * 3600) continue;
+      pruned[k] = v;
+    }
+    writeJsonLS(LBANK_ASSET_KEY, { v: 1, ts: now, entries: pruned });
+    lbankAssetMem.entries = pruned;
+    lbankAssetMem.loaded = true;
+  }
+
+  async function fetchLbankAssetConfig(sym, timeoutMs) {
+    sym = String(sym || "").trim().toUpperCase();
+    if (!sym) return null;
+    const entries = lbankAssetEntries();
+    const ent = entries[sym];
+    if (ent && typeof ent === "object" && ent.chains && (Date.now() / 1000 - Number(ent.ts || 0)) < LBANK_ASSET_TTL) return ent;
+    try {
+      const r = await httpText(LBANK_ASSET_URL + "?assetCode=" + sym.toLowerCase() + "&_=" + Date.now(), timeoutMs || 3500);
+      if (!r.status || r.status >= 400) return (ent && typeof ent === "object") ? ent : null;
+      const j = JSON.parse(r.text) || {};
+      if (String(j.result === undefined || j.result === null ? "" : j.result).toLowerCase() !== "true") return (ent && typeof ent === "object") ? ent : null;
+      const chains = parseLbankAssetChains(j);
+      if (!Object.keys(chains).length) return (ent && typeof ent === "object") ? ent : null;
+      return { ts: Date.now() / 1000, chains: chains };
+    } catch (e) {
+      return (ent && typeof ent === "object") ? ent : null;
+    }
+  }
+
+  async function lbankFetchAssetsBatch(syms, maxNew, budget, workers) {
+    maxNew = maxNew === undefined || maxNew === null ? LBANK_ASSET_BATCH : maxNew;
+    budget = budget === undefined || budget === null ? LBANK_ASSET_BUDGET : budget;
+    workers = workers === undefined || workers === null ? LBANK_ASSET_WORKERS : workers;
+    const now = Date.now() / 1000;
+    const entries = lbankAssetEntries();
+    const result = {};
+    const toFetch = [];
+    const seen = new Set();
+    for (const symRaw of (syms || [])) {
+      const s = String(symRaw || "").trim().toUpperCase();
+      if (!s || seen.has(s)) continue;
+      seen.add(s);
+      const ent = entries[s];
+      if (ent && typeof ent === "object" && ent.chains && (now - Number(ent.ts || 0)) < LBANK_ASSET_TTL) result[s] = ent;
+      else if (toFetch.length < maxNew) toFetch.push(s);
+    }
+    if (toFetch.length) {
+      let changed = false;
+      await new Promise((resolve) => {
+        let idx = 0, active = 0, finished = false;
+        const finish = () => { if (!finished) { finished = true; resolve(); } };
+        const timer = setTimeout(finish, Math.max(100, budget * 1000));
+        const launch = () => {
+          while (active < Math.max(1, Math.min(workers, toFetch.length)) && idx < toFetch.length) {
+            const s = toFetch[idx++];
+            active++;
+            Promise.resolve().then(() => fetchLbankAssetConfig(s)).then((ent) => {
+              if (ent && ent.chains) { entries[s] = ent; result[s] = ent; changed = true; }
+            }, () => {}).then(() => {
+              active--;
+              if (idx >= toFetch.length && active === 0) { clearTimeout(timer); finish(); }
+              else launch();
+            });
+          }
+        };
+        launch();
+      });
+      if (changed) {
+        try { lbankAssetSave(entries); } catch (e) {}
+      }
+    }
+    return result;
+  }
+
+  function lbankProbePriority(sharedSyms, raw, usdtKrw) {
+    const lb = raw.lbank || {};
+    const scored = [];
+    const mid = (row) => {
+      const a = toNum(row && row[0]), b = toNum(row && row[1]);
+      if (a > 0 && b > 0) return (a + b) / 2.0;
+      return a || b;
+    };
+    for (const sym of sharedSyms) {
+      const row = lb[sym];
+      if (!row) continue;
+      const lp = mid(row);
+      if (lp <= 0) continue;
+      const lpKrw = lp * usdtKrw;
+      const vals = [];
+      for (const [ex, d] of Object.entries(raw)) {
+        if (ex === "lbank" || ex === "fx") continue;
+        const r2 = (d || {})[sym];
+        if (!r2) continue;
+        let p2 = mid(r2);
+        if (p2 <= 0) continue;
+        if ((EXCHANGES[ex] || {}).region === "GLOBAL") p2 *= usdtKrw;
+        vals.push(p2);
+      }
+      let ratio = 1.0;
+      if (vals.length) {
+        vals.sort((a, b) => a - b);
+        const n = vals.length;
+        const med = n % 2 ? vals[(n - 1) / 2] : (vals[n / 2 - 1] + vals[n / 2]) / 2.0;
+        ratio = (lpKrw > 0 && med > 0) ? Math.max(lpKrw, med) / Math.min(lpKrw, med) : 1.0;
+      }
+      scored.push([ratio, sym]);
+    }
+    scored.sort((a, b) => (b[0] - a[0]) || (a[1] < b[1] ? -1 : (a[1] > b[1] ? 1 : 0)));
+    return scored.map((x) => x[1]);
   }
 
   // ---------- token identity (contracts / names / CMC ids / chains) ----------
@@ -1339,7 +2156,20 @@
     return cs;
   }
 
-  async function computeBlockedPairs(sharedSyms) {
+  function identityConfirmedSame(e1, e2, sym, obsC, chains) {
+    const c1 = obsC[e1] || new Set();
+    const c2 = obsC[e2] || new Set();
+    if (c1.size && c2.size) return setsIntersect(c1, c2);
+    if (c1.size || c2.size) return false;
+    const ch1 = chains.get(e1 + "|" + sym);
+    const ch2 = chains.get(e2 + "|" + sym);
+    const s1 = new Set(), s2 = new Set();
+    if (ch1) { for (const c of ch1.dep) s1.add(c); for (const c of ch1.wd) s1.add(c); }
+    if (ch2) { for (const c of ch2.dep) s2.add(c); for (const c of ch2.wd) s2.add(c); }
+    return Boolean(s1.size && s2.size && setsIntersect(s1, s2));
+  }
+
+  async function computeBlockedPairs(sharedSyms, present, prices, noticeMigrationSyms) {
     const ids = await getTokenIdentities();
     const contracts = ids[0], names = ids[1], cmc = ids[2], chains = ids[3];
     const exKeys = Object.keys(EXCHANGES);
@@ -1412,6 +2242,14 @@
         if (merged.size) for (const e of grp) if (!effC[e].size) effC[e] = new Set(merged);
       }
 
+      // '실제 관측된' 컨트랙트(CMC ID·토큰명 전파 같은 추론 제외).
+      // 가격 괴리 차단과 공지 크로스체크의 '동일 체인+컨트랙트 확인'은 이 값으로만 판단한다.
+      const obsC = {};
+      for (const e of exKeys) {
+        const ov = EXCHANGE_CONTRACT_OVERRIDES[e + "|" + sym];
+        obsC[e] = new Set(ov ? ov : contracts.get(e + "|" + sym) || []);
+      }
+
       const krKnown = new Set();
       for (const ke of ["bithumb", "korbit"]) {
         const kch = chains.get(ke + "|" + sym);
@@ -1421,7 +2259,28 @@
         }
       }
 
+      // 거래소별로 '실제 관측된' 체인 집합(입금·출금 지원 네트워크). 비어 있으면 체인 정보가 없는 것.
+      const chainSets = {};
+      for (const e of exKeys) {
+        const chE = chains.get(e + "|" + sym);
+        const st = new Set();
+        if (chE) { for (const c of chE.dep) st.add(c); for (const c of chE.wd) st.add(c); }
+        chainSets[e] = st;
+      }
+      // 체인 갈림 코인: 체인을 아는 거래소 두 곳의 체인 집합이 서로 겹치지 않는 쌍이 있는 종목
+      // (예: CTC — korbit은 CTC 메인넷, gopax·bitget·gateio는 ETH ERC-20).
+      // 엘뱅크는 종목별 assetConfigs에서 체인을 얻으므로 blanket 판정에서 뺀다.
+      const knownChainEx = exKeys.filter((e) => chainSets[e].size && e !== "lbank");
+      let chainSplit = false;
+      for (let i = 0; i < knownChainEx.length && !chainSplit; i++) {
+        for (let j = i + 1; j < knownChainEx.length; j++) {
+          if (!setsIntersect(chainSets[knownChainEx[i]], chainSets[knownChainEx[j]])) { chainSplit = true; break; }
+        }
+      }
+      const presentSyms = present ? (present.get(sym) || new Set()) : null;
+
       const pairs = [];
+      const hasPair = (pk) => pairs.indexOf(pk) >= 0;
       for (let i = 0; i < exKeys.length; i++) {
         for (let j = i + 1; j < exKeys.length; j++) {
           const e1 = exKeys[i], e2 = exKeys[j];
@@ -1447,6 +2306,19 @@
               if (s1.size && !setsIntersect(krKnown, s1)) { pairs.push(e1 + "|" + e2); continue; }
             }
           }
+          if (chainSplit) {
+            // 체인 갈림 코인은 어느 한쪽이라도 체인 정보가 없거나, 둘 다 알아도 서로 겹치는 체인이 없으면 매칭을 막는다.
+            const s1 = chainSets[e1], s2 = chainSets[e2];
+            if (!s1.size || !s2.size || !setsIntersect(s1, s2)) {
+              if (!presentSyms || (presentSyms.has(e1) && presentSyms.has(e2))) { pairs.push(e1 + "|" + e2); continue; }
+            }
+          } else {
+            // 갈림 판정이 없는 종목이라도 두 거래소 모두 체인이 확인됐고 서로 겹치지 않으면 그 쌍은 차단한다.
+            const s1 = chainSets[e1], s2 = chainSets[e2];
+            if (s1.size && s2.size && !setsIntersect(s1, s2)) {
+              if (!presentSyms || (presentSyms.has(e1) && presentSyms.has(e2))) { pairs.push(e1 + "|" + e2); continue; }
+            }
+          }
           const raw1 = names.get(e1 + "|" + sym), raw2 = names.get(e2 + "|" + sym);
           if (raw1 && raw2) {
             const n1 = normTokName(raw1), n2 = normTokName(raw2);
@@ -1463,14 +2335,62 @@
           }
         }
       }
+
+      // ---- 가격 괴리 규칙(12개 거래소 공통): 중앙값 대비 3배 이상 + 체인·컨트랙트 일치 미확인 ----
+      if (prices) {
+        const pmap = prices[sym] || {};
+        const pv = [];
+        for (const e of exKeys) {
+          const p = Number(pmap[e]);
+          if (pmap[e] !== undefined && Number.isFinite(p) && p > 0) pv.push([e, p]);
+        }
+        if (pv.length >= 2) {
+          const svals = pv.map((x) => x[1]).sort((a, b) => a - b);
+          const nPv = svals.length;
+          const med = nPv % 2 ? svals[(nPv - 1) / 2] : (svals[nPv / 2 - 1] + svals[nPv / 2]) / 2.0;
+          if (med > 0) {
+            for (let i = 0; i < pv.length; i++) {
+              for (let j = i + 1; j < pv.length; j++) {
+                const e1 = pv[i][0], p1 = pv[i][1];
+                const e2 = pv[j][0], p2 = pv[j][1];
+                const hi = p1 >= p2 ? p1 : p2;
+                const lo = p1 >= p2 ? p2 : p1;
+                if (lo <= 0) continue;
+                const ratio = hi / lo;
+                const medOff = (p1 / med < 0.33 || p1 / med > 3.0 || p2 / med < 0.33 || p2 / med > 3.0);
+                if (!(ratio < 0.33 || ratio > 3.0 || medOff)) continue;
+                const c1 = obsC[e1] || new Set(), c2 = obsC[e2] || new Set();
+                if (c1.size && c2.size && setsIntersect(c1, c2)) continue;
+                const pk = e1 + "|" + e2;
+                if (!hasPair(pk)) pairs.push(pk);
+              }
+            }
+          }
+        }
+      }
+
+      // ---- 공지 크로스체크: 스왑·네트워크 전환·마이그레이션·입출금 중단 종목 ----
+      if (noticeMigrationSyms && noticeMigrationSyms.has(sym)) {
+        const pres = presentSyms || new Set(exKeys);
+        for (let i = 0; i < exKeys.length; i++) {
+          for (let j = i + 1; j < exKeys.length; j++) {
+            const e1 = exKeys[i], e2 = exKeys[j];
+            if (!pres.has(e1) || !pres.has(e2)) continue;
+            if (identityConfirmedSame(e1, e2, sym, obsC, chains)) continue;
+            const pk = e1 + "|" + e2;
+            if (!hasPair(pk)) pairs.push(pk);
+          }
+        }
+      }
+
       if (pairs.length) blocked[sym] = pairs;
     }
     return [blocked, chains];
   }
 
   // ---------- snapshot + cache ----------
-  const SNAPSHOT_V = 14;
-  const SNAP_STORAGE_KEY = "arb_snapshot_cache_v14";
+  const SNAPSHOT_V = 15;
+  const SNAP_STORAGE_KEY = "arb_snapshot_cache_v15";
   let cacheSnap = null; // {ts: ms, data}
   let inflightSnap = null;
 
@@ -1535,7 +2455,85 @@
     const netHints = {};
     for (const sym of sharedSyms) netHints[sym] = inferNetworkHint(sym);
 
-    const bp = await computeBlockedPairs(sharedSyms);
+    // 체인 갈림 차단은 두 거래소 모두 실제 시세가 있는 쌍만 기록한다(payload 절약)
+    const presentEx = new Map();
+    for (const [exName, d] of Object.entries(raw)) {
+      if (exName === "fx") continue;
+      for (const sym of Object.keys(d || {})) {
+        if (!presentEx.has(sym)) presentEx.set(sym, new Set());
+        presentEx.get(sym).add(exName);
+      }
+    }
+
+    // ---- 엘뱅크 종목별 체인·컨트랙트·입출금 상태 검증(assetConfigs.do, 6시간 캐시) ----
+    let usdtKrw = 0;
+    try {
+      const upRow = ((raw.upbit || {}).USDT);
+      if (upRow && toNum(upRow[0]) > 0) usdtKrw = toNum(upRow[0]);
+    } catch (e) { usdtKrw = 0; }
+    if (!(usdtKrw > 0)) { try { usdtKrw = toNum(fx) || 1340.0; } catch (e) { usdtKrw = 1340.0; } }
+    if (!(usdtKrw > 0)) usdtKrw = 1340.0;
+    let lbCfg = {};
+    try {
+      const lbPriority = lbankProbePriority(sharedSyms, raw, usdtKrw);
+      if (lbPriority.length) lbCfg = await lbankFetchAssetsBatch(lbPriority);
+    } catch (e) { lbCfg = {}; }
+    const lbankVerified = [];
+    if (Object.keys(lbCfg).length) {
+      try {
+        const ids = await getTokenIdentities();
+        const contracts = ids[0], chains = ids[3];
+        for (const [sym, ent] of Object.entries(lbCfg)) {
+          const chs = (ent || {}).chains || {};
+          const ckeys = Object.keys(chs);
+          if (!ckeys.length) continue;
+          const depSet = [], wdSet = [], cts = [];
+          for (const c of ckeys) {
+            const v = chs[c] || {};
+            if (v.dep) depSet.push(c);
+            if (v.wd) wdSet.push(c);
+            if (v.ct) cts.push(v.ct);
+          }
+          const ck = "lbank|" + sym;
+          if (cts.length) {
+            let cs = contracts.get(ck);
+            if (!cs) { cs = new Set(); contracts.set(ck, cs); }
+            for (const ct of cts) cs.add(ct);
+          }
+          let ce = chains.get(ck);
+          if (!ce) { ce = { dep: new Set(), wd: new Set(), conf: {} }; chains.set(ck, ce); }
+          for (const c of depSet) ce.dep.add(c);
+          for (const c of wdSet) ce.wd.add(c);
+          const row = ((filtered.lbank || {})[sym]);
+          if (row && row.length >= 5) {
+            row[3] = depSet.length ? 1 : 0;
+            row[4] = wdSet.length ? 1 : 0;
+          }
+          lbankVerified.push(sym);
+        }
+      } catch (e) {}
+    }
+
+    // ---- 가격 괴리 규칙용 거래소별 대표가(KRW, 매수·매도 호가 중간값) ----
+    const priceMap = {};
+    for (const sym of sharedSyms) {
+      const per = {};
+      for (const exK of Object.keys(EXCHANGES)) {
+        const row = ((filtered[exK] || {})[sym]);
+        if (!row) continue;
+        const a = toNum(row[0]), b = toNum(row[1]);
+        const p0 = (a > 0 && b > 0) ? (a + b) / 2.0 : (a || b);
+        if (p0 <= 0) continue;
+        per[exK] = (EXCHANGES[exK].region === "GLOBAL") ? p0 * usdtKrw : p0;
+      }
+      if (Object.keys(per).length >= 2) priceMap[sym] = per;
+    }
+
+    // ---- 공지 크로스체크: 스왑·네트워크 전환·마이그레이션·입출금 중단 종목 ----
+    let noticeMigrationSyms = new Set();
+    try { noticeMigrationSyms = await collectNoticeMigrationSyms(); } catch (e) { noticeMigrationSyms = new Set(); }
+
+    const bp = await computeBlockedPairs(sharedSyms, presentEx, priceMap, noticeMigrationSyms);
     const blockedPairs = bp[0], rawChains = bp[1];
     const exChains = {};
     for (const sym of sharedSyms) {
@@ -1558,6 +2556,7 @@
       network_hints: netHints,
       blocked_pairs: blockedPairs,
       ex_chains: exChains,
+      lbank_verified: lbankVerified.slice().sort(),
       coin_count: sharedSyms.size,
       errors: errors,
       fetched_at: hhmmss(),
@@ -1828,6 +2827,7 @@
       network_hints: hints,
       blocked_pairs: blockedPairs,
       ex_chains: exChains,
+      lbank_verified: cached.lbank_verified || [],
       lending: lendingRes[0],
       fx: cached.fx,
       markets: mkts,
@@ -1860,6 +2860,7 @@
       markets: snap.markets,
       network_hints: snap.network_hints || NETWORK_HINTS,
       blocked_pairs: snap.blocked_pairs || {},
+      lbank_verified: snap.lbank_verified || [],
       lending: lendingRes[0],
       coin_count: snap.coin_count || 0,
       errors: snap.errors || {},
@@ -2068,6 +3069,9 @@
         if (pa !== pb) return pa - pb;
         return a[1][1] < b[1][1] ? -1 : (a[1][1] > b[1][1] ? 1 : 0);
       });
+      // 엘뱅크가 낀 경로의 종목 체인·컨트랙트를 호가 조회와 병렬로 데운다(6시간 캐시)
+      const lbankSyms = Array.from(new Set(entries.filter((e) => e[1][0] === "lbank").map((e) => e[1][1]))).sort();
+      const lbPromise = lbankSyms.length ? lbankFetchAssetsBatch(lbankSyms, LBANK_ASSET_ROUTE_MAX, 1.5, 8).catch(() => null) : null;
       const deadline = Date.now() + 5000;
       const results = await pmap(entries, 20, async (entry) => {
         const ex = entry[1][0];
@@ -2089,6 +3093,7 @@
           if (timer) clearTimeout(timer);
         }
       });
+      if (lbPromise) { try { await lbPromise; } catch (e) {} }
       entries.forEach((entry, i) => {
         const r = results[i];
         fetched.set(entry[0], (r && r.ok && r.value) ? r.value : { asks: [], bids: [] });
@@ -2699,6 +3704,8 @@
 
     const ids = goLoadIdentitiesFast();
     const contracts = ids[0], names = ids[1], cmc = ids[2], idChains = ids[3];
+    let goLbankEntries = {};
+    try { goLbankEntries = lbankAssetEntries(); } catch (e) { goLbankEntries = {}; }
 
     let krExcluded = 0;
     let globalOnlySyms = 0;
@@ -2707,6 +3714,7 @@
     let prefilterPairs = 0;
     let outlierExcluded = 0;
     let statusExcluded = 0;
+    let priceAnomalyExcluded = 0;
     const itemsEst = [];
     for (const sym of allSyms) {
       if (krSyms.has(sym)) { krExcluded++; continue; }
@@ -2729,6 +3737,36 @@
         continue;
       }
       globalOnlySyms++;
+      // 가격 괴리 규칙(전 거래소 공통): 중앙값 대비 3배 이상 차이 나는데 같은 컨트랙트 확인이 없는 쌍은 스킵
+      const mids = {};
+      for (const exk of rowKeys) {
+        const m0 = rows[exk];
+        const a0 = toNum(m0.ask), b0 = toNum(m0.bid);
+        const p0 = (a0 > 0 && b0 > 0) ? (a0 + b0) / 2.0 : (a0 || b0);
+        if (p0 > 0) mids[exk] = p0;
+      }
+      let symMed = 0;
+      if (Object.keys(mids).length >= 2) {
+        const sv = Object.values(mids).sort((a, b) => a - b);
+        const nSv = sv.length;
+        symMed = nSv % 2 ? sv[(nSv - 1) / 2] : (sv[nSv / 2 - 1] + sv[nSv / 2]) / 2.0;
+      }
+      const rowContracts = {};
+      for (const exk of rowKeys) {
+        const m0 = rows[exk];
+        const cs0 = new Set();
+        for (const arr of Object.values(m0.chains || {})) {
+          try { if (arr && arr.length > 3 && arr[3]) cs0.add(arr[3]); } catch (e) {}
+        }
+        for (const c0 of (contracts.get(exk + "|" + sym) || [])) if (c0) cs0.add(c0);
+        rowContracts[exk] = cs0;
+      }
+      if (rows.lbank) {
+        const lent = goLbankEntries[sym];
+        if (lent && lent.chains) {
+          for (const lv of Object.values(lent.chains)) if (lv && lv.ct) rowContracts.lbank.add(lv.ct);
+        }
+      }
       for (const buyEx of rowKeys) {
         const bm = rows[buyEx];
         for (const sellEx of rowKeys) {
@@ -2737,6 +3775,18 @@
           const ask = toNum(bm.ask);
           const bid = toNum(sm.bid);
           if (ask <= 0 || bid <= 0) continue;
+          if (symMed > 0 && mids[buyEx] > 0 && mids[sellEx] > 0) {
+            const p1 = mids[buyEx], p2 = mids[sellEx];
+            const hi = p1 >= p2 ? p1 : p2, lo = p1 >= p2 ? p2 : p1;
+            if (lo > 0) {
+              const ratio = hi / lo;
+              const medOff = (p1 / symMed < 0.33 || p1 / symMed > 3.0 || p2 / symMed < 0.33 || p2 / symMed > 3.0);
+              if (ratio < 0.33 || ratio > 3.0 || medOff) {
+                const cb = rowContracts[buyEx] || new Set(), cs2 = rowContracts[sellEx] || new Set();
+                if (!(cb.size && cs2.size && setsIntersect(cb, cs2))) { priceAnomalyExcluded++; continue; }
+              }
+            }
+          }
           if (bm.wdKnown && bm.wd === false) { statusExcluded++; continue; }
           if (sm.depKnown && sm.dep === false) { statusExcluded++; continue; }
           const buyKrw = ask * usdtAsk;
@@ -2895,6 +3945,7 @@
       prefilter_pairs: prefilterPairs,
       outlier_excluded: outlierExcluded,
       status_excluded: statusExcluded,
+      price_anomaly_excluded: priceAnomalyExcluded,
       top_checked: top.length,
       identity_blocked: identityBlocked,
       network_blocked: networkBlocked,
@@ -3171,6 +4222,8 @@
     else if (path === "api/cache_clear") {
       cacheSnap = null; inflightSnap = null; OB_CACHE.clear(); IDENTITY_CACHE.ts = 0;
       goScanCache = null; goResultCache = null; lendingInflight = null;
+      for (const k of Object.keys(noticeMem)) delete noticeMem[k];
+      lbankAssetMem.loaded = false; lbankAssetMem.entries = {};
       data = { ok: true, cleared: 0 };
     }
     else return makeResponse(404, { ok: false, error: "not found" });
@@ -3195,6 +4248,7 @@
     network_hints: {},
     blocked_pairs: {},
     ex_chains: {},
+    lbank_verified: [],
     lending: buildLendingStaticAll(),
     fx: 1340,
     markets: {},
@@ -3224,6 +4278,6 @@
     apiLogsDelete: apiLogsDelete,
     fetchOneOrderbook: fetchOneOrderbook,
     readCache: readCache,
-    clearMemoryCache: function () { cacheSnap = null; inflightSnap = null; OB_CACHE.clear(); IDENTITY_CACHE.ts = 0; goScanCache = null; goResultCache = null; },
+    clearMemoryCache: function () { cacheSnap = null; inflightSnap = null; OB_CACHE.clear(); IDENTITY_CACHE.ts = 0; goScanCache = null; goResultCache = null; for (const k of Object.keys(noticeMem)) delete noticeMem[k]; lbankAssetMem.loaded = false; lbankAssetMem.entries = {}; },
   };
 })();

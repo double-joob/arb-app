@@ -1665,6 +1665,16 @@
     }
 
     let dataState = window.initialData || { exchanges: {}, network_hints: {}, fx: 1340, markets: {}, coin_count: 0 };
+    // 입출금 상태를 실제로 확인한 거래소인지 (dw_check: api=실시간 API, notice=공지 크로스체크, asset=엘뱅크 종목별 assetConfigs, none=미확인)
+    // 엘뱅크는 종목별 assetConfigs로 확인된 종목(lbank_verified)만 '확인'으로 본다.
+    function dwLegUnknown(ex, sym) {
+      const meta = (dataState.exchanges || {})[ex] || {};
+      const dc = meta.dw_check;
+      if (dc === "none") return true;
+      if (dc === "asset") return !(dataState.lbank_verified || []).includes(sym);
+      if (dc === "api" || dc === "notice") return false;
+      return meta.verified_dw === false;
+    }
     let fetchedAtText = dataState.fetched_at || "초기 로딩";
     const DEPTH_CANDIDATE_LIMIT = 40;   // 한 시세 세대에서 실질 호가를 계산할 후보 수(백엔드 depth_batch 최대 40쌍)
     const DEPTH_VERIFIED_QUOTA = 24;    // 검증 거래소 경로 몫 — 검증거래소만 ON일 때와 같은 후보
@@ -1703,7 +1713,7 @@
     const minPct = 0; // 순수익률 필터 제거 — 항상 전체(0%+), 저장된 arb_min_pct 값과 무관
     let minKrw = getNum(K_MIN_KRW, 0);
     let liqOnly = getStr(K_LIQ, "1") === "1";
-    let dwOnly = getStr(K_DW, "1") === "1";
+    let dwOnly = getStr(K_DW, "0") === "1";
     let verOnly = getStr(K_VER, "0") === "1";
     let noOutlier = getStr(K_OUT, "1") === "1";
     const basis = "upbit_usdt"; // 항상 업비트 USDT 환산 고정 (저장된 arb_basis 값과 무관)
@@ -2818,7 +2828,7 @@
               ? `<span class="tag" title="${escapeHtml((r.goEvidence ? r.goEvidence + " · " : "") + "공통 네트워크: " + ((r.goCommonNets || []).join(", ") || "확인"))}" style="background:rgba(16,185,129,.14);color:#047857;font-weight:700;">✅ 네트워크 확인${(r.goCommonNets || []).length ? ": " + escapeHtml(r.goCommonNets.slice(0, 3).join(", ")) : ""}</span>`
               : `<span class="tag" title="${escapeHtml(r.goWarn || "네트워크·컨트랙트 미확인")}" style="background:var(--amber-soft);color:var(--amber);font-weight:700;">${(r.goCommonNets || []).length ? `⚠️ 네트워크 ${escapeHtml(r.goCommonNets.slice(0, 2).join("/"))} 겹침 · 입출금 미확인` : "⚠️ 네트워크·컨트랙트 미확인"}</span>`)
             : "";
-          const unverified = (!isGoExtra && (exMap[r.buy.ex]?.verified_dw === false || exMap[r.sell.ex]?.verified_dw === false))
+          const unverified = (!isGoExtra && (dwLegUnknown(r.buy.ex, r.sym) || dwLegUnknown(r.sell.ex, r.sym)))
             ? `<span class="tag" style="background:var(--amber-soft);color:var(--amber)">입출금 미확인</span>` : "";
           const buyWd = isGoExtra ? [] : (dataState.ex_chains?.[r.sym]?.[r.buy.ex]?.wd || []);
           const sellDep = isGoExtra ? [] : (dataState.ex_chains?.[r.sym]?.[r.sell.ex]?.dep || []);
@@ -3060,6 +3070,7 @@
           if (j.network_hints) dataState.network_hints = j.network_hints;
           if (j.blocked_pairs) dataState.blocked_pairs = j.blocked_pairs;
           if (j.ex_chains) dataState.ex_chains = j.ex_chains;
+          if (j.lbank_verified) dataState.lbank_verified = j.lbank_verified;
           if (j.lending) dataState.lending = (j.lending && j.lending.exchanges) ? j.lending : { exchanges: j.lending };
           dataState.coin_count = j.coin_count;
           fetchedAtText = j.fetched_at || "방금";
